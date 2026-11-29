@@ -25,6 +25,7 @@ export const TrawbitDynamicIsland: React.FC<SiriFloatingOrbProps> = ({
     onMicClick,
     onStopClick,
     onRetry,
+    wakeActive = false,
 }) => {
     // When the expanded panel is open, hide the collapsed floating orb
     if (isOpen) {
@@ -99,6 +100,15 @@ export const TrawbitDynamicIsland: React.FC<SiriFloatingOrbProps> = ({
                             }
                         }}
                     />
+                    {wakeActive && state === 'IDLE' && (
+                        <span
+                            title='Hands-free active: Say "Hey Juju" to open'
+                            className="absolute -top-0.5 -right-0.5 flex h-3 w-3 pointer-events-none"
+                        >
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#d8f95a] opacity-75" />
+                            <span className="relative inline-flex rounded-full h-3 w-3 bg-[#d8f95a] border-2 border-[#070b14]" />
+                        </span>
+                    )}
                 </motion.div>
             </aside>
         </>

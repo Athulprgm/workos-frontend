@@ -38,6 +38,7 @@ export interface TrawbitDynamicIslandProps {
     onStopClick?: (e?: React.MouseEvent) => void;
     onRetry?: () => void;
     wakeWordListening?: boolean;
+    wakeActive?: boolean;
 }
 
 export interface TrawbitVoicePanelProps {

@@ -130,7 +130,7 @@ export function isWakeCommand(text) {
 
     if (wakePhrases.includes(clean)) return true;
 
-    if (/\b(?:hey\s+juju|hi\s+juju|hello\s+juju|ok\s+juju|okay\s+juju|hey\s+jojo|hey\s+jeju|hey\s+joojoo|hi\s+jojo|ok\s+jojo|hey\s+zoozoo|hey\s+gigi|a\s+juju|wake\s*up|start\s+(?:the\s+)?ai|start\s*ai|juju\s+start|open\s+(?:the\s+)?ai)\b/i.test(clean)) {
+    if (/\b(?:hey\s+juju|hi\s+juju|hello\s+juju|ok\s+juju|okay\s+juju|he\s+juju|hay\s+juju|hey\s+jojo|hey\s+jeju|hey\s+joojoo|hey\s+joo\s+joo|hey\s+ju\s+ju|hey\s+chuchu|hey\s+you\s+you|hi\s+jojo|ok\s+jojo|hey\s+zoozoo|hey\s+gigi|a\s+juju|wake\s*up|start\s+(?:the\s+)?ai|start\s*ai|juju\s+start|open\s+(?:the\s+)?ai)\b/i.test(clean)) {
         return true;
     }
 
@@ -166,6 +166,8 @@ class WakeWordEngine {
         this.isPausedForCommand = false;
         this._consecutiveErrors = 0;
         this._lastRestartAt = 0;
+        this._permissionWatcherAttached = false;
+        this._permissionStatus = null;
         this.lang = this._getStored('juju_stt_lang', 'en-IN');
 
         this.settings = {
@@ -239,7 +241,55 @@ class WakeWordEngine {
 
         if (this.isListening) {
             this.stop();
-            this.start(this.onWakeWordDetectedCallback);
+            this.start(this.onWakeWordDetectedCallback, this.onStopCommandCallback);
+        }
+    }
+
+    /**
+     * Watch browser microphone permission status so "Hey Juju" starts automatically
+     * as soon as the user grants microphone permission.
+     */
+    async _watchMicrophonePermission() {
+        if (this._permissionWatcherAttached) return;
+        if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+        this._permissionWatcherAttached = true;
+
+        try {
+            const permStatus = await navigator.permissions.query({ name: 'microphone' });
+            this._permissionStatus = permStatus;
+
+            const handlePermChange = () => {
+                if (permStatus.state === 'granted' && this.isListening && !this.isPausedForCommand) {
+                    this.onMicPermissionGranted();
+                } else if (permStatus.state === 'denied') {
+                    this.status = WAKE_STATUS.MIC_DENIED;
+                    this.statusMessage = 'Microphone permission denied. Allow mic in browser settings for "Hey Juju".';
+                    this._notify();
+                }
+            };
+
+            if (typeof permStatus.addEventListener === 'function') {
+                permStatus.addEventListener('change', handlePermChange);
+            } else {
+                permStatus.onchange = handlePermChange;
+            }
+        } catch {
+            // Safari/iOS may not support navigator.permissions.query({ name: 'microphone' })
+        }
+    }
+
+    /**
+     * Notify the wake-word engine that microphone permission was just granted
+     * (e.g. from getUserMedia in Live mode or permission prompt).
+     */
+    onMicPermissionGranted() {
+        if (!this.isListening || this.isPausedForCommand) return;
+        this._consecutiveErrors = 0;
+        if (this.status === WAKE_STATUS.MIC_DENIED || this.status === WAKE_STATUS.ERROR) {
+            this.status = WAKE_STATUS.IDLE;
+        }
+        if (!this.porcupineWorker && !this.continuousRecognition) {
+            this._startContinuousListener();
         }
     }
 
@@ -256,6 +306,7 @@ class WakeWordEngine {
         this.isListening = true;
         this.isPausedForCommand = false;
         this._consecutiveErrors = 0;
+        this._watchMicrophonePermission();
 
         const accessKey = this.settings.accessKey?.trim();
 
@@ -391,7 +442,7 @@ class WakeWordEngine {
 
                     // 2. Check for Command 1: Wake Word ("Hey Juju", "Start the AI", "Wake up call", "Eda mone")
                     // Avoid matching generic standalone words like "start", "open", "bro", "eda" alone.
-                    const wakeRegex = /(?:\b(?:hey|hi|hello|ok|okay|give\s*me\s*(?:a\s*|my\s*)?|i\s*need\s*(?:a\s*)?|can\s*you\s*give\s*me\s*(?:a\s*)?|morning)\b\s*)?(?:\b(?:wake[-\s]*up[-\s]*call|wakeup[-\s]*call|wake[-\s]*up\s*juju|wakeup\s*juju|hey\s*juju\s+and\s+wake[-\s]*up|wake[-\s]*up\s+and\s+hey\s*juju|start\s*(?:the\s*)?ai|start\s*ai|open\s*(?:the\s*)?ai|open\s*juju|wake[-\s]*up|wakeup|hey\s*juju|hi\s*juju|hello\s*juju|ok\s*juju|okay\s*juju|hey\s*jojo|hi\s*jojo|ok\s*jojo|hey\s*jeju|hey\s*joojoo|hey\s*zoozoo|hey\s*gigi|a\s*juju|juju|joo\s*joo|ju\s*ju|hey\s*siri|hey\s*google|ok\s*google|eda\s*mone|eda\s*mwone|eda\s*mwonu|machane|machaane)\b|(?:^|\s|[.,!?])(?:വേക്കപ്പ്[-\s]*കോൾ|വേക്കപ്പ്|വേക്\s*അപ്പ്|വേക്കപ്|ഹേ\s*ജൂജു|ജൂജു|ജുജു|ഹേ\s*ജുജു|മച്ചാനേ|എടാ\s*മോനേ|എടാ\s*മോനെ|എടാ\s*ജൂജു|ഉണരൂ|യുണരൂ|ഉണരൂ\s*ജൂജു)(?:$|\s|[.,!?]))/iu;
+                    const wakeRegex = /(?:\b(?:hey|hi|hello|ok|okay|he|hay|give\s*me\s*(?:a\s*|my\s*)?|i\s*need\s*(?:a\s*)?|can\s*you\s*give\s*me\s*(?:a\s*)?|morning)\b\s*)?(?:\b(?:wake[-\s]*up[-\s]*call|wakeup[-\s]*call|wake[-\s]*up\s*juju|wakeup\s*juju|hey\s*juju\s+and\s+wake[-\s]*up|wake[-\s]*up\s+and\s+hey\s*juju|start\s*(?:the\s*)?ai|start\s*ai|open\s*(?:the\s*)?ai|open\s*juju|wake[-\s]*up|wakeup|hey\s*juju|hi\s*juju|hello\s*juju|ok\s*juju|okay\s*juju|he\s*juju|hay\s*juju|hey\s*jojo|hi\s*jojo|ok\s*jojo|hey\s*jeju|hey\s*joojoo|hey\s*joo\s*joo|hey\s*ju\s+ju|hey\s*chuchu|hey\s*you\s+you|hey\s*zoozoo|hey\s*gigi|a\s*juju|juju|joo\s*joo|ju\s*ju|hey\s*siri|hey\s*google|ok\s*google|eda\s*mone|eda\s*mwone|eda\s*mwonu|machane|machaane)\b|(?:^|\s|[.,!?])(?:വേക്കപ്പ്[-\s]*കോൾ|വേക്കപ്പ്|വേക്\s*അപ്പ്|വേക്കപ്|ഹേ\s*ജൂജു|ജൂജു|ജുജു|ഹേ\s*ജുജു|മച്ചാനേ|എടാ\s*മോനേ|എടാ\s*മോനെ|എടാ\s*ജൂജു|ഉണരൂ|യുണരൂ|ഉണരൂ\s*ജൂജു)(?:$|\s|[.,!?]))/iu;
 
                     const isWake =
                         isWakeCommand(text) ||
@@ -408,6 +459,12 @@ class WakeWordEngine {
                         lower.includes('hi juju') ||
                         lower.includes('hello juju') ||
                         lower.includes('ok juju') ||
+                        lower.includes('he juju') ||
+                        lower.includes('hay juju') ||
+                        lower.includes('hey jojo') ||
+                        lower.includes('hey joojoo') ||
+                        lower.includes('hey joo joo') ||
+                        lower.includes('hey ju ju') ||
                         lower.includes('juju') ||
                         lower.includes('joo joo') ||
                         lower.includes('ju ju') ||
@@ -549,23 +606,17 @@ class WakeWordEngine {
         if (this._gestureListenerAttached) return;
         this._gestureListenerAttached = true;
 
-        const resumeOnGesture = async () => {
+        const resumeOnGesture = () => {
             window.removeEventListener('click', resumeOnGesture, true);
             window.removeEventListener('keydown', resumeOnGesture, true);
             window.removeEventListener('touchstart', resumeOnGesture, true);
             this._gestureListenerAttached = false;
 
             if (this.isListening && !this.isPausedForCommand) {
-                try {
-                    if (navigator.mediaDevices?.getUserMedia) {
-                        const testStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                        testStream.getTracks().forEach((t) => t.stop());
-                    }
-                } catch {
-                    // user dismissed or blocked
-                }
                 this.status = WAKE_STATUS.IDLE;
-                this._scheduleRestart(200);
+                this._consecutiveErrors = 0;
+                // Call synchronously inside gesture handler so iOS Safari preserves the user-gesture token
+                this._startContinuousListener();
             }
         };
 
@@ -637,7 +688,7 @@ class WakeWordEngine {
     resume() {
         this.isPausedForCommand = false;
         this._consecutiveErrors = 0;
-        if (this.status === WAKE_STATUS.ERROR) {
+        if (this.status === WAKE_STATUS.ERROR || this.status === WAKE_STATUS.MIC_DENIED) {
             this.status = WAKE_STATUS.IDLE;
         }
         if (this.isListening) {

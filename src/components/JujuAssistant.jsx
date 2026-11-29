@@ -818,8 +818,11 @@ export default function JujuAssistant() {
 
         const handleWakeDetected = ({ keyword, command, rawText }) => {
             console.log('[JujuAssistant] Wake word triggered from background:', keyword, command, rawText);
+            geminiNativeEngine.unlockAudio();
             playWakeChime();
             wakeWordEngine.pause();
+            setMicError(null);
+            setEngineError(null);
             setIsMuted(false);
             setIsOpen(true);
             setMode('live');
@@ -881,18 +884,12 @@ export default function JujuAssistant() {
             try { localStorage.setItem('juju_wake_auto_start', 'false'); } catch { /* ignore */ }
             setAssistantState(ASSISTANT_STATES.IDLE);
         } else {
+            geminiNativeEngine.unlockAudio();
             setAssistantState(ASSISTANT_STATES.LISTENING_FOR_WAKE_WORD);
+            // Trigger mic permission prompt right inside the user tap gesture if needed
+            await wakeWordEngine.requestPermission();
             setWakeWordListening(true);
             try { localStorage.setItem('juju_wake_auto_start', 'true'); } catch { /* ignore */ }
-            await wakeWordEngine.start(
-                ({ keyword, command, rawText }) => {
-                    playWakeChime();
-                    setIsOpen(true);
-                    setMode('live');
-                    if (command) handleSendRef.current?.(command);
-                },
-                () => handleEndSessionRef.current?.()
-            );
         }
     };
 
@@ -929,6 +926,11 @@ export default function JujuAssistant() {
                 audioLevel={activeAudioLevel}
                 isOpen={isOpen}
                 wakeWordListening={wakeWordListening}
+                wakeActive={
+                    wakeWordListening &&
+                    (wakeEngineState.status === WAKE_STATUS.CONTINUOUS_ACTIVE ||
+                        wakeEngineState.status === WAKE_STATUS.PORCUPINE_ACTIVE)
+                }
                 onToggleOpen={() => {
                     wakeWordEngine.pause();
                     geminiNativeEngine.unlockAudio();

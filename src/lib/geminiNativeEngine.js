@@ -15,6 +15,7 @@
 
 import { EndSensitivity, GoogleGenAI, StartSensitivity } from '@google/genai';
 import { api, getToken } from './api.js';
+import { wakeWordEngine } from './wakeWordEngine.js';
 
 const BACKEND_URL = import.meta.env?.VITE_API_BASE_URL || '/api';
 const LIVE_MODEL  = 'gemini-3.8-live';
@@ -1453,6 +1454,9 @@ class GeminiNativeEngine {
                 this._micStream = null;
                 return;
             }
+
+            // Mic permission is confirmed granted — ensure background wake-word engine knows
+            wakeWordEngine.onMicPermissionGranted();
 
             const tracks = this._micStream.getAudioTracks();
             const activeTrack = tracks[0];
