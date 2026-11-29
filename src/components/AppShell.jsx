@@ -20,11 +20,13 @@ import {
     FileSpreadsheet,
     FileText,
     LogOut,
+    Mail,
     Sun,
     Moon,
     Command,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { api } from '../lib/api';
 import { isAdmin, isSuperAdmin, roleLabel } from '../lib/roles';
 import { useTheme } from '../lib/theme';
 import { useWorkspace } from '../lib/workspace';
@@ -36,6 +38,7 @@ const NAV_ITEMS = [
     { label: 'Workspace', to: '/workspaces', icon: Building2 },
     { label: 'Projects', to: '/projects', icon: FolderKanban },
     { label: 'Tasks', to: '/tasks', icon: CheckSquare },
+    { label: 'Mailbox', to: '/mailbox', icon: Mail },
     { label: 'Reports', to: '/reports', icon: BarChart3 },
     { label: 'Calendar', to: '/calendar', icon: Calendar },
     { label: 'Testing', to: '/testing', icon: TestTube },
@@ -50,7 +53,7 @@ const NAV_ITEMS = [
 const NAV_SECTIONS = [
     { label: null, items: ['Dashboard'] },
     { label: 'Manage', items: ['Workspace', 'Projects', 'Tasks'] },
-    { label: 'Track', items: ['Reports', 'Calendar'] },
+    { label: 'Track', items: ['Mailbox', 'Reports', 'Calendar'] },
     { label: 'Integrations', items: ['Testing', 'GitHub', 'Google Sheets'] },
     { label: 'Intelligence', items: ['Dashboard AI'] },
     { label: 'System', items: ['Docs', 'Settings'] },
@@ -141,17 +144,54 @@ export default function AppShell() {
     const { user, logout } = useAuth();
     const { isDark, toggleTheme } = useTheme();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [mailboxUnread, setMailboxUnread] = useState(0);
     const location = useLocation();
     const navigate = useNavigate();
     const isDashboard = location.pathname === '/';
     const isAi = location.pathname === '/ai';
     const isTester = user?.role === 'tester';
+
+    useEffect(() => {
+        if (isTester || !user) return;
+        let cancelled = false;
+
+        async function refreshUnread() {
+            try {
+                const res = await api.mailbox.status();
+                if (!cancelled) {
+                    setMailboxUnread(res?.data?.counts?.unread || 0);
+                }
+            } catch {
+                // Non-critical sidebar badge; ignore transient errors.
+            }
+        }
+
+        refreshUnread();
+        window.addEventListener('mailbox-updated', refreshUnread);
+        const timer = window.setInterval(refreshUnread, 60_000);
+
+        return () => {
+            cancelled = true;
+            window.removeEventListener('mailbox-updated', refreshUnread);
+            window.clearInterval(timer);
+        };
+    }, [isTester, user]);
+
     const navItems = NAV_ITEMS.filter((item) => {
         if (isTester) {
             return item.to === '/testing';
         }
 
         return !item.adminOnly || isSuperAdmin(user);
+    }).map((item) => {
+        if (item.to === '/mailbox' && mailboxUnread > 0) {
+            return {
+                ...item,
+                badge: mailboxUnread > 99 ? '99+' : String(mailboxUnread),
+                badgeColor: 'bg-[#d8f95a] text-[#111317]',
+            };
+        }
+        return item;
     });
 
     const activeItem = navItems.find((item) => (item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)));

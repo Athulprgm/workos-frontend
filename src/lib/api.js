@@ -251,6 +251,22 @@ export const api = {
         list: () => request('/tags'),
     },
 
+    mailbox: {
+        status: (params) => request(`/mailbox/status${buildQuery(params)}`),
+        recipients: (params) => request(`/mailbox/recipients${buildQuery(params)}`),
+        threads: (params) => request(`/mailbox/threads${buildQuery(params)}`),
+        getThread: (id, params) => request(`/mailbox/threads/${id}${buildQuery(params)}`),
+        createThread: (body) => request('/mailbox/threads', { method: 'POST', body }),
+        updateThread: (id, body) => request(`/mailbox/threads/${id}`, { method: 'PATCH', body }),
+        deleteThread: (id) => request(`/mailbox/threads/${id}`, { method: 'DELETE' }),
+        reply: (threadId, body) => request(`/mailbox/threads/${threadId}/reply`, { method: 'POST', body }),
+        updateMessage: (id, body) => request(`/mailbox/messages/${id}`, { method: 'PATCH', body }),
+        sendDraft: (id, body = {}) => request(`/mailbox/messages/${id}/send`, { method: 'POST', body }),
+        deleteMessage: (id) => request(`/mailbox/messages/${id}`, { method: 'DELETE' }),
+        convertToTask: (messageId, body) => request(`/mailbox/messages/${messageId}/convert-task`, { method: 'POST', body }),
+        convertToBug: (messageId, body) => request(`/mailbox/messages/${messageId}/convert-bug`, { method: 'POST', body }),
+    },
+
     team: {
         members: (params) => request(`/team/members${buildQuery(params)}`),
         create: (body) => request('/team/members', { method: 'POST', body }),

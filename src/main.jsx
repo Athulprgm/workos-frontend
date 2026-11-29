@@ -17,6 +17,7 @@ import Documentation from './pages/Documentation';
 import GitHubIntegration from './pages/GitHubIntegration';
 import GoogleSheets from './pages/GoogleSheets';
 import Login from './pages/Login';
+import Mailbox from './pages/Mailbox';
 import Overview from './pages/Overview';
 import Projects from './pages/Projects';
 import PublicReportView from './pages/PublicReportView';
@@ -119,6 +120,7 @@ createRoot(container).render(
                                             <Route path="workspaces" element={<Workspaces />} />
                                             <Route path="projects" element={<Projects />} />
                                             <Route path="tasks" element={<Tasks />} />
+                                            <Route path="mailbox" element={<Mailbox />} />
                                             <Route path="calendar" element={<CalendarView />} />
                                             <Route path="work-logs" element={<Navigate to="/reports" replace />} />
                                             <Route path="reports" element={<Reports />} />
