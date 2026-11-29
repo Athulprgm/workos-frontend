@@ -39,6 +39,7 @@ import {
     RefreshCw,
     Terminal,
     Sun,
+    Keyboard,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
@@ -80,6 +81,25 @@ const CAPABILITY_CARDS = [
         badge: 'Multilingual Intelligence',
     },
 ];
+
+function renderGradientHeroText(rawText, showEllipsis = false) {
+    const trimmed = (rawText || '').trim();
+    if (!trimmed) return null;
+
+    const parts = trimmed.split(/\s+/);
+    const lastWord = parts.pop() || '';
+    const leadingText = parts.join(' ');
+
+    return (
+        <>
+            {leadingText && <span className="text-white">{leadingText} </span>}
+            <span className="bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#38bdf8] bg-clip-text text-transparent">
+                {lastWord}
+            </span>
+            {showEllipsis && <span className="text-white/35 tracking-[0.06em]">...</span>}
+        </>
+    );
+}
 
 function liveStateToUi(liveState, isMuted) {
     if (isMuted) return 'MUTED';
@@ -245,9 +265,11 @@ export default function AiCommandCenter() {
     // ── REST / Voice state ────────────────────────────────────────────────────
     const [isMuted, setIsMuted] = useState(false);
     const [typedMessage, setTypedMessage] = useState('');
+    const [showStageKeyboard, setShowStageKeyboard] = useState(false);
     const [copiedId, setCopiedId] = useState(null);
     const [aiContext, setAiContext] = useState({});
     const [pendingConfirmation, setPendingConfirmation] = useState(null);
+    const stageInputRef = useRef(null);
 
     // ── Live Action Stream Audit ──────────────────────────────────────────────
     const [liveActions, setLiveActions] = useState([]);
@@ -908,33 +930,80 @@ export default function AiCommandCenter() {
     const bugStats  = dashboardData?.bugs || { total: 0, open: 0, critical: 0, retesting: 0 };
     const completionRate = taskStats.total > 0 ? Math.round((taskStats.done / taskStats.total) * 100) : 42;
 
+    const isStageListening = displayState === 'LISTENING';
+    const isStageSpeaking = displayState === 'SPEAKING';
+    const isStageThinking = displayState === 'THINKING';
+    const isStageMuted = displayState === 'MUTED' || isMuted;
+    const isStageError = displayState === 'ERROR' || Boolean(engineError);
+
+    const stageStatusLabel = isStageError
+        ? 'Connection Notice'
+        : audioSuspended
+        ? 'Tap to enable audio'
+        : isStageListening
+        ? 'Listening'
+        : isStageThinking
+        ? 'Thinking'
+        : isStageSpeaking
+        ? 'Speaking'
+        : isStageMuted
+        ? 'Muted'
+        : displayState === 'CONNECTING' || displayState === 'RECONNECTING'
+        ? 'Connecting'
+        : mode === 'live' && isConnected
+        ? 'Ready'
+        : 'Humanoid Ready';
+
+    const stageDotClass = isStageError
+        ? 'bg-rose-400 shadow-[0_0_10px_rgba(251,113,133,0.9)]'
+        : audioSuspended
+        ? 'bg-amber-400 animate-pulse shadow-[0_0_10px_rgba(251,191,36,0.9)]'
+        : isStageListening
+        ? 'bg-[#a3e635] shadow-[0_0_12px_rgba(163,230,53,0.95)] animate-pulse'
+        : isStageThinking
+        ? 'bg-[#38bdf8] shadow-[0_0_12px_rgba(56,189,248,0.9)] animate-pulse'
+        : isStageSpeaking
+        ? 'bg-[#d8f95a] shadow-[0_0_12px_rgba(216,249,90,0.95)] animate-pulse'
+        : isStageMuted
+        ? 'bg-rose-400/75'
+        : 'bg-[#a3e635]/85';
+
+    const stageGlowOpacity = isStageError
+        ? 0.45
+        : isStageListening || isStageSpeaking
+        ? Math.min(0.95, 0.6 + audioLevel * 0.45)
+        : isStageThinking
+        ? 0.72
+        : 0.48;
+
+    const stageGlowScale = isStageListening || isStageSpeaking ? 1 + Math.min(audioLevel * 0.14, 0.14) : 1;
+    const langDisplayName = sttLang === 'ml-IN' ? 'Malayalam' : 'English';
+    const micDisplayName = selectedMicLabel || (mode === 'live' ? 'System Mic' : 'Voice Mic');
+    const latestAssistantMsg = [...chatHistory].reverse().find((m) => m.role === 'assistant')?.text || '';
+
     return (
         <div className="flex flex-col gap-5 animate-fade-in text-ink">
             {/* ------------------------------------------------------------- */}
             {/* 1. DASHBOARD AI EXECUTIVE HEADER & CONTROLS                    */}
             {/* ------------------------------------------------------------- */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-line">
-                <div className="flex items-center gap-3">
-                    <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-[#fbffa3] via-[#d8f95a] to-[#a8d94f] flex items-center justify-center text-[#111317] shadow-sm ring-1 ring-black/10">
-                        <BrainCircuit className="h-6 w-6 stroke-[2.2]" />
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-line">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl bg-black border border-white/15 flex items-center justify-center text-[#d8f95a] shadow-sm shrink-0">
+                        <BrainCircuit className="h-5 w-5 sm:h-6 sm:w-6 stroke-[2.1]" />
                     </div>
-                    <div>
-                        <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-ink-bright">
                                 Dashboard AI
                             </h1>
-                            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#d8f95a] text-[#111317] tracking-wider uppercase shadow-xs">
+                            <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-black text-[#d8f95a] border border-white/15 tracking-wider uppercase shadow-xs">
                                 {mode === 'live' ? 'GEMINI 3.8 LIVE' : 'HUMANOID VOICE'}
                             </span>
-                            <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-subtle border border-line text-[10px] font-semibold text-muted">
-                                <span className={`h-1.5 w-1.5 rounded-full ${getStateDotClass()}`} />
-                                <span className="text-ink-bright font-mono">{displayState}</span>
-                            </div>
                         </div>
-                        <p className="mt-0.5 text-xs text-muted">
+                        <p className="mt-0.5 text-xs text-muted truncate">
                             {mode === 'live'
-                                ? 'Native bidirectional audio streaming · Real-time sub-200ms WebSocket · Kerala Malayalam & English'
-                                : 'Humanoid neural voice with sweetening DSP · Instant tool execution & workspace telemetry'}
+                                ? 'Bidirectional audio · Kerala Malayalam & English'
+                                : 'Humanoid neural voice · Instant Work OS tools'}
                         </p>
                     </div>
                 </div>
@@ -945,7 +1014,7 @@ export default function AiCommandCenter() {
                     <button
                         type="button"
                         onClick={toggleLang}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-subtle hover:bg-panel border border-line text-xs font-semibold text-ink hover:text-ink-bright transition-all cursor-pointer shadow-xs"
+                        className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-full bg-surface-subtle hover:bg-panel border border-line text-xs font-semibold text-ink hover:text-ink-bright transition-all cursor-pointer shadow-xs"
                         title="Click to toggle language between English and Malayalam"
                     >
                         <Languages className="w-3.5 h-3.5 text-cyan-500" />
@@ -957,24 +1026,24 @@ export default function AiCommandCenter() {
                         <button
                             type="button"
                             onClick={switchToLive}
-                            className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-[32px] rounded-full text-xs font-extrabold transition-all cursor-pointer ${
                                 mode === 'live'
-                                    ? 'bg-[#111317] text-white dark:bg-[#d8f95a] dark:text-[#111317] shadow-xs'
+                                    ? 'bg-black text-[#d8f95a] shadow-xs'
                                     : 'text-muted hover:text-ink'
                             }`}
                         >
-                            Live Streaming
+                            Live
                         </button>
                         <button
                             type="button"
                             onClick={switchToRest}
-                            className={`px-3 py-1 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                            className={`px-3 py-1.5 min-h-[32px] rounded-full text-xs font-extrabold transition-all cursor-pointer ${
                                 mode === 'rest'
-                                    ? 'bg-[#111317] text-white dark:bg-[#d8f95a] dark:text-[#111317] shadow-xs'
+                                    ? 'bg-black text-[#d8f95a] shadow-xs'
                                     : 'text-muted hover:text-ink'
                             }`}
                         >
-                            Humanoid Mode
+                            Humanoid
                         </button>
                     </div>
 
@@ -982,14 +1051,15 @@ export default function AiCommandCenter() {
                     <button
                         type="button"
                         onClick={loadDashboardData}
-                        className="h-8 w-8 rounded-full bg-surface-subtle hover:bg-panel border border-line grid place-items-center text-muted hover:text-ink transition-colors cursor-pointer"
+                        className="h-9 w-9 rounded-full bg-surface-subtle hover:bg-panel border border-line grid place-items-center text-muted hover:text-ink transition-colors cursor-pointer"
                         title="Refresh live workspace telemetry"
+                        aria-label="Refresh live workspace telemetry"
                     >
                         <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDashboard ? 'animate-spin text-accent' : ''}`} />
                     </button>
 
                     {/* Workspace Indicator */}
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-subtle border border-line text-xs font-semibold text-muted">
+                    <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-subtle border border-line text-xs font-semibold text-muted">
                         <span className="font-bold text-ink-bright truncate max-w-[120px]">
                             {currentWorkspace?.name || 'All Workspaces'}
                         </span>
@@ -998,10 +1068,702 @@ export default function AiCommandCenter() {
             </div>
 
             {/* ------------------------------------------------------------- */}
-            {/* 2. REAL-TIME WORKSPACE AI INTELLIGENCE & TELEMETRY ROW         */}
+            {/* 2. CORE DASHBOARD AI INTERACTION GRID (OLED SIRI DESIGN)      */}
+            {/* ------------------------------------------------------------- */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* LEFT: PURE BLACK OLED SIRI STAGE (MATCHING UPLOADED DESIGN) */}
+                <div className="lg:col-span-7 rounded-[32px] sm:rounded-[42px] bg-black border border-white/[0.1] p-5 sm:p-7 flex flex-col justify-between relative overflow-hidden shadow-[0_28px_90px_rgba(0,0,0,0.65)] min-h-[500px] sm:min-h-[580px] select-none">
+                    {/* Bottom Chromatic Aurora Glow (Lime -> Teal -> Sky Blue) */}
+                    <motion.div
+                        aria-hidden="true"
+                        animate={{
+                            opacity: stageGlowOpacity,
+                            scale: stageGlowScale,
+                        }}
+                        transition={{
+                            opacity: { duration: 0.25 },
+                            scale: { type: 'spring', stiffness: 260, damping: 24 },
+                        }}
+                        className="pointer-events-none absolute -bottom-16 inset-x-[-18%] h-[300px] origin-bottom"
+                        style={{
+                            background: isStageError
+                                ? 'radial-gradient(ellipse 75% 70% at 50% 95%, rgba(244, 63, 94, 0.42) 0%, rgba(190, 18, 60, 0.16) 48%, transparent 78%)'
+                                : 'radial-gradient(ellipse 52% 68% at 22% 96%, rgba(145, 206, 65, 0.52) 0%, transparent 72%), radial-gradient(ellipse 56% 72% at 72% 96%, rgba(45, 198, 224, 0.48) 0%, transparent 74%), radial-gradient(ellipse 70% 55% at 50% 100%, rgba(74, 222, 128, 0.26) 0%, transparent 75%)',
+                            filter: 'blur(38px)',
+                        }}
+                    />
+
+                    {/* Stage Top Bar: [dot] Listening  ...  ( Reset ) */}
+                    <div className="relative z-10 flex items-center justify-between shrink-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${stageDotClass}`} />
+                            <span className="text-[15px] font-medium tracking-[-0.01em] text-white/80 truncate">
+                                {stageStatusLabel}
+                            </span>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleResetSession}
+                            className="w-10 h-10 rounded-full bg-white/[0.09] hover:bg-white/[0.16] active:scale-95 border border-white/[0.06] flex items-center justify-center text-white/75 hover:text-white transition-all cursor-pointer shrink-0"
+                            title="Reset live audio stream"
+                            aria-label="Reset stream"
+                        >
+                            <RotateCcw className="w-4 h-4 stroke-[1.9]" />
+                        </button>
+                    </div>
+
+                    {/* Hero Kinetic Typography + Metadata Row */}
+                    <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center py-6 overflow-y-auto no-scrollbar">
+                        <div className="w-full">
+                            {isStageError ? (
+                                <div className="space-y-4">
+                                    <p className="text-[26px] sm:text-[32px] leading-[1.16] tracking-[-0.025em] font-bold text-rose-300 break-words">
+                                        {engineError || 'Live stream paused.'}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={handleMicToggle}
+                                            className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-white text-xs font-semibold transition-colors cursor-pointer"
+                                        >
+                                            <RefreshCw className="w-3.5 h-3.5 text-[#a3e635]" />
+                                            Retry Stream
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={switchToRest}
+                                            className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-[#d8f95a] text-[#111317] text-xs font-bold transition-opacity hover:opacity-90 cursor-pointer"
+                                        >
+                                            Switch to Humanoid Voice
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : inputTranscript && inputTranscript.trim().length > 0 ? (
+                                <motion.h2
+                                    key="stage-input"
+                                    initial={{ opacity: 0.65, y: 4 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="text-[32px] sm:text-[42px] leading-[1.12] tracking-[-0.03em] font-bold break-words"
+                                >
+                                    {renderGradientHeroText(inputTranscript, isStageListening)}
+                                </motion.h2>
+                            ) : isStageSpeaking && outputTranscript ? (
+                                <motion.div
+                                    key="stage-speaking"
+                                    initial={{ opacity: 0, y: 6 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    className="max-h-[260px] overflow-y-auto no-scrollbar pr-1"
+                                >
+                                    <p
+                                        className={`${
+                                            outputTranscript.length > 140
+                                                ? 'text-[20px] sm:text-[24px] leading-[1.35]'
+                                                : 'text-[26px] sm:text-[32px] leading-[1.18]'
+                                        } tracking-[-0.025em] font-semibold text-white/95 break-words`}
+                                    >
+                                        {outputTranscript}
+                                    </p>
+                                </motion.div>
+                            ) : isStageThinking ? (
+                                <h2 className="text-[32px] sm:text-[42px] leading-[1.12] tracking-[-0.03em] font-bold">
+                                    {renderGradientHeroText('Thinking', true)}
+                                </h2>
+                            ) : isStageListening ? (
+                                <h2 className="text-[32px] sm:text-[42px] leading-[1.12] tracking-[-0.03em] font-bold">
+                                    {renderGradientHeroText(
+                                        sttLang === 'ml-IN' ? 'സംസാരിക്കൂ' : 'Go ahead, I’m listening',
+                                        true
+                                    )}
+                                </h2>
+                            ) : latestAssistantMsg && chatHistory.length > 1 ? (
+                                <div className="max-h-[260px] overflow-y-auto no-scrollbar pr-1">
+                                    <p
+                                        className={`${
+                                            latestAssistantMsg.length > 140
+                                                ? 'text-[20px] sm:text-[24px] leading-[1.35]'
+                                                : 'text-[26px] sm:text-[32px] leading-[1.18]'
+                                        } tracking-[-0.025em] font-semibold text-white/90 break-words`}
+                                    >
+                                        {latestAssistantMsg}
+                                    </p>
+                                </div>
+                            ) : (
+                                <h2 className="text-[32px] sm:text-[42px] leading-[1.12] tracking-[-0.03em] font-bold">
+                                    {renderGradientHeroText('How can I help you', true)}
+                                </h2>
+                            )}
+                        </div>
+
+                        {/* Subtle Metadata Line: "English · MacBook Mic" */}
+                        <div className="mt-7 flex items-center gap-1.5 flex-wrap text-[14px] sm:text-[15px] text-white/50 font-normal">
+                            <button
+                                type="button"
+                                onClick={toggleLang}
+                                className="hover:text-white/85 transition-colors cursor-pointer"
+                                title="Switch Language (English / Malayalam)"
+                            >
+                                {langDisplayName}
+                            </button>
+                            <span aria-hidden="true">·</span>
+                            {mode === 'live' && availableMics.length > 0 ? (
+                                <label className="relative inline-flex items-center cursor-pointer hover:text-white/85 transition-colors max-w-[230px]">
+                                    <span className="truncate">{micDisplayName}</span>
+                                    <select
+                                        value={selectedMicId || ''}
+                                        onChange={(e) => geminiNativeEngine.setMicDevice(e.target.value)}
+                                        aria-label="Select Microphone Input"
+                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[16px]"
+                                    >
+                                        <option value="" className="bg-[#0b101b] text-white">
+                                            Default ({selectedMicLabel || 'System Mic'})
+                                        </option>
+                                        {availableMics.map((m) => (
+                                            <option key={m.deviceId} value={m.deviceId} className="bg-[#0b101b] text-white">
+                                                {m.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            ) : (
+                                <span className="truncate max-w-[230px]">{micDisplayName}</span>
+                            )}
+                        </div>
+
+                        {/* Quiet Mic Warning or Audio Suspended */}
+                        {mode === 'live' && audioSuspended && !engineError && (
+                            <button
+                                type="button"
+                                onClick={handleMicToggle}
+                                className="mt-4 self-start inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-medium cursor-pointer"
+                            >
+                                <Mic className="w-3.5 h-3.5 animate-pulse" />
+                                Tap to enable microphone
+                            </button>
+                        )}
+
+                        {mode === 'live' && micWarning && !engineError && (
+                            <p className="mt-3 text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-2xl px-3.5 py-2 leading-snug">
+                                {micWarning}
+                            </p>
+                        )}
+
+                        {/* Quick Prompt Pills (quietly visible when idle) */}
+                        {!isStageListening && !isStageThinking && !isStageSpeaking && !showStageKeyboard && (
+                            <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                                {QUICK_SUGGESTIONS.slice(0, 5).map((item, idx) => (
+                                    <button
+                                        key={idx}
+                                        type="button"
+                                        onClick={() => handleSendCommand(item.text)}
+                                        className="shrink-0 px-3.5 py-1.5 min-h-[34px] rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.08] text-xs font-medium text-white/75 hover:text-white transition-all cursor-pointer active:scale-95"
+                                    >
+                                        {item.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Bottom Dock: Optional Keyboard Input + Frosted 3-Button Pill */}
+                    <div className="relative z-10 flex flex-col items-center gap-3 shrink-0 pt-2">
+                        {showStageKeyboard && (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (!typedMessage.trim()) return;
+                                    handleSendCommand();
+                                    setShowStageKeyboard(false);
+                                }}
+                                className="w-full max-w-md flex items-center gap-2 animate-fade-in"
+                            >
+                                <div className="relative flex-1">
+                                    <input
+                                        ref={stageInputRef}
+                                        type="text"
+                                        enterKeyHint="send"
+                                        value={typedMessage}
+                                        onChange={(e) => setTypedMessage(e.target.value)}
+                                        placeholder={sttLang === 'ml-IN' ? 'മലയാളത്തിലോ ഇംഗ്ലീഷിലോ ചോദിക്കൂ...' : 'Ask Juju...'}
+                                        className="w-full min-h-[46px] px-4 py-2.5 pr-12 rounded-full bg-white/[0.11] backdrop-blur-2xl border border-white/[0.16] text-white text-[16px] sm:text-sm focus:outline-none focus:border-[#a3e635]/70 transition-colors placeholder:text-white/40"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={!typedMessage.trim()}
+                                        aria-label="Send command"
+                                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-full bg-white text-black disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer transition-opacity"
+                                    >
+                                        <Send className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
+                        {/* Frosted 3-Button Pill Dock */}
+                        <div className="inline-flex items-center justify-center gap-6 sm:gap-8 px-4 py-2.5 rounded-full bg-white/[0.11] siri-glass-panel border border-white/[0.12] shadow-[0_18px_48px_rgba(0,0,0,0.65)]">
+                            {/* Left: Keyboard Toggle */}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const next = !showStageKeyboard;
+                                    setShowStageKeyboard(next);
+                                    if (next) {
+                                        setTimeout(() => stageInputRef.current?.focus(), 60);
+                                    }
+                                }}
+                                className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                                    showStageKeyboard
+                                        ? 'bg-white/25 text-white'
+                                        : 'bg-white/[0.08] hover:bg-white/[0.16] text-white/80 hover:text-white'
+                                }`}
+                                title="Type command"
+                                aria-label="Toggle keyboard input"
+                            >
+                                <Keyboard className="w-5 h-5 stroke-[1.7]" />
+                            </button>
+
+                            {/* Center: Solid White Siri Stop / Mic Circle */}
+                            <button
+                                type="button"
+                                onClick={handleMicToggle}
+                                className="w-16 h-16 rounded-full bg-white hover:bg-white/95 active:scale-92 text-black flex items-center justify-center transition-transform cursor-pointer shadow-[0_0_28px_rgba(255,255,255,0.22)]"
+                                title={isStageListening ? 'Finish speaking' : isStageSpeaking ? 'Interrupt / Stop' : 'Tap to speak'}
+                                aria-label={isStageListening ? 'Stop listening' : isStageSpeaking ? 'Stop speaking' : 'Start listening'}
+                            >
+                                {isStageListening || isStageSpeaking ? (
+                                    <Square className="w-5 h-5 fill-black text-black rounded-[3px]" />
+                                ) : isStageThinking ? (
+                                    <Loader2 className="w-6 h-6 animate-spin text-black" />
+                                ) : (
+                                    <Mic className="w-6 h-6 stroke-[2.1] text-black" />
+                                )}
+                            </button>
+
+                            {/* Right: Speaker / Mute Control */}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (isStageSpeaking) {
+                                        if (mode === 'live') geminiNativeEngine.interrupt();
+                                        else {
+                                            ttsEngine.stop();
+                                            setEngineState(LIVE_STATE.IDLE);
+                                        }
+                                    } else {
+                                        handleToggleMute();
+                                    }
+                                }}
+                                className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                                    isStageMuted
+                                        ? 'bg-rose-500/25 text-rose-300 border border-rose-500/35'
+                                        : 'bg-white/[0.08] hover:bg-white/[0.16] text-white/80 hover:text-white'
+                                }`}
+                                title={isStageSpeaking ? 'Stop speaking' : isStageMuted ? 'Unmute audio' : 'Mute audio'}
+                                aria-label={isStageSpeaking ? 'Stop speaking' : isStageMuted ? 'Unmute audio' : 'Mute audio'}
+                            >
+                                {isStageMuted ? (
+                                    <VolumeX className="w-5 h-5 stroke-[1.7]" />
+                                ) : (
+                                    <Volume2 className="w-5 h-5 stroke-[1.7]" />
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                {/* RIGHT: OLED MULTI-TAB WORKSPACE INTELLIGENCE CONSOLE */}
+                <div className="lg:col-span-5 rounded-[32px] sm:rounded-[42px] bg-[#06080c] border border-white/[0.1] text-white p-4 sm:p-6 flex flex-col justify-between shadow-[0_24px_70px_rgba(0,0,0,0.45)] min-h-[480px] sm:min-h-[580px]">
+                    {/* Console Header with Chat / Actions / Memory Tabs */}
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                        <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.06] border border-white/[0.08] overflow-x-auto no-scrollbar">
+                            <button
+                                type="button"
+                                onClick={() => setConsoleTab('chat')}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                                    consoleTab === 'chat'
+                                        ? 'bg-white text-black shadow-xs'
+                                        : 'text-white/60 hover:text-white'
+                                }`}
+                            >
+                                <Bot className="w-3.5 h-3.5" />
+                                <span>Dialogue</span>
+                                <span className={`text-[10px] px-1.5 rounded-full ${consoleTab === 'chat' ? 'bg-black/10 text-black' : 'bg-white/10 text-white/70'}`}>
+                                    {chatHistory.length}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setConsoleTab('actions')}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                                    consoleTab === 'actions'
+                                        ? 'bg-white text-black shadow-xs'
+                                        : 'text-white/60 hover:text-white'
+                                }`}
+                            >
+                                <Zap className="w-3.5 h-3.5 text-[#a3e635]" />
+                                <span>Actions</span>
+                                <span className={`text-[10px] px-1.5 rounded-full ${consoleTab === 'actions' ? 'bg-black/10 text-black' : 'bg-white/10 text-white/70'}`}>
+                                    {liveActions.length}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setConsoleTab('memories');
+                                    fetchMemories();
+                                }}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
+                                    consoleTab === 'memories'
+                                        ? 'bg-white text-black shadow-xs'
+                                        : 'text-white/60 hover:text-white'
+                                }`}
+                            >
+                                <Brain className="w-3.5 h-3.5 text-[#38bdf8]" />
+                                <span>Context</span>
+                                <span className={`text-[10px] px-1.5 rounded-full ${consoleTab === 'memories' ? 'bg-black/10 text-black' : 'bg-white/10 text-white/70'}`}>
+                                    {memories.length}
+                                </span>
+                            </button>
+                        </div>
+
+                        {consoleTab === 'chat' ? (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setChatHistory([{
+                                        id: `init-${Date.now()}`,
+                                        role: 'assistant',
+                                        text: 'Chat history cleared. How can I help you today?',
+                                        timestamp: 'Just now',
+                                    }])
+                                }
+                                className="text-[11px] text-white/50 hover:text-white cursor-pointer font-medium shrink-0 px-2 py-1"
+                            >
+                                Clear
+                            </button>
+                        ) : consoleTab === 'actions' ? (
+                            <button
+                                type="button"
+                                onClick={() => setLiveActions([])}
+                                className="text-[11px] text-white/50 hover:text-white cursor-pointer font-medium shrink-0 px-2 py-1"
+                            >
+                                Reset
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleClearAllMemories}
+                                className="text-[11px] text-rose-400 hover:text-rose-300 cursor-pointer font-medium shrink-0 px-2 py-1"
+                            >
+                                Wipe
+                            </button>
+                        )}
+                    </div>
+
+                    {/* TAB CONTENT */}
+                    {consoleTab === 'actions' ? (
+                        /* REAL-TIME LIVE TOOL AUDIT FEED */
+                        <div className="flex-1 flex flex-col justify-between py-3 max-h-[460px] text-xs">
+                            <div className="mb-2 px-1 flex items-center justify-between text-[11px] text-white/50">
+                                <span>Tools invoked by Gemini Live</span>
+                                <span className="font-mono text-[10px] text-[#a3e635]">NON_BLOCKING</span>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[400px] no-scrollbar">
+                                {liveActions.length === 0 ? (
+                                    <div className="py-12 text-center text-white/50">
+                                        <Zap className="w-8 h-8 mx-auto mb-2 opacity-30 text-[#a3e635]" />
+                                        <p className="font-semibold text-white/75">No tool actions executed yet.</p>
+                                        <p className="text-[11px] opacity-70 mt-1 max-w-xs mx-auto">
+                                            Speak to Juju: &ldquo;Create a task&rdquo;, &ldquo;Wake up call&rdquo;, or &ldquo;Record work log&rdquo;.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    liveActions.map((act) => (
+                                        <div
+                                            key={act.id}
+                                            className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex flex-col gap-1.5 hover:border-white/[0.15] transition-all"
+                                        >
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="px-2 py-0.5 rounded-md bg-[#d8f95a]/15 text-[#d8f95a] text-[10px] font-mono font-bold">
+                                                        {act.tool}
+                                                    </span>
+                                                    <span className="text-[10px] text-white/40 font-mono">{act.timestamp}</span>
+                                                </div>
+                                                <span
+                                                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                                                        act.status === 'completed'
+                                                            ? 'bg-emerald-500/15 text-emerald-300'
+                                                            : act.status === 'running'
+                                                            ? 'bg-amber-500/15 text-amber-300 animate-pulse'
+                                                            : 'bg-rose-500/15 text-rose-300'
+                                                    }`}
+                                                >
+                                                    {act.status}
+                                                </span>
+                                            </div>
+
+                                            {act.args && Object.keys(act.args).length > 0 && (
+                                                <div className="bg-black/50 p-2 rounded-xl text-[10px] font-mono text-white/55 overflow-x-auto">
+                                                    {JSON.stringify(act.args)}
+                                                </div>
+                                            )}
+
+                                            {act.result && (
+                                                <p className="text-[11px] text-white/90 font-medium">
+                                                    {typeof act.result === 'string' ? act.result : JSON.stringify(act.result)}
+                                                </p>
+                                            )}
+
+                                            {act.error && (
+                                                <p className="text-[11px] text-rose-400 font-medium">
+                                                    Error: {act.error}
+                                                </p>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    ) : consoleTab === 'memories' ? (
+                        /* USER LONG-TERM MEMORY MANAGEMENT VIEW */
+                        <div className="flex-1 flex flex-col justify-between py-3 max-h-[460px] text-xs">
+                            <form onSubmit={handleCreateMemory} className="mb-3 space-y-2">
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="Add a fact, preference, or context..."
+                                        value={newMemoryText}
+                                        onChange={(e) => setNewMemoryText(e.target.value)}
+                                        className="flex-1 min-h-[40px] px-3.5 py-2 rounded-2xl bg-white/[0.06] border border-white/[0.12] text-[16px] sm:text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#a3e635]/60"
+                                    />
+                                    <div className="flex items-center gap-2">
+                                        <select
+                                            value={newMemoryCategory}
+                                            onChange={(e) => setNewMemoryCategory(e.target.value)}
+                                            className="flex-1 sm:flex-none min-h-[40px] px-2.5 py-2 rounded-2xl bg-white/[0.06] border border-white/[0.12] text-[16px] sm:text-[11px] text-white/80 focus:outline-none"
+                                        >
+                                            <option value="preference" className="bg-[#0b101b]">Preference</option>
+                                            <option value="fact" className="bg-[#0b101b]">Fact</option>
+                                            <option value="habit" className="bg-[#0b101b]">Habit</option>
+                                            <option value="project_context" className="bg-[#0b101b]">Project</option>
+                                        </select>
+                                        <button
+                                            type="submit"
+                                            className="w-10 h-10 rounded-2xl bg-[#d8f95a] text-[#111317] hover:opacity-90 cursor-pointer transition-opacity flex items-center justify-center shrink-0"
+                                            title="Save memory"
+                                            aria-label="Save memory"
+                                        >
+                                            <Plus className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </form>
+
+                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[380px] no-scrollbar">
+                                {isLoadingMemories ? (
+                                    <div className="flex items-center justify-center py-8 text-white/50">
+                                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                        <span>Loading memories...</span>
+                                    </div>
+                                ) : memories.length === 0 ? (
+                                    <div className="py-8 text-center text-white/50">
+                                        <Brain className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                                        <p className="font-medium text-white/75">No saved memories yet.</p>
+                                        <p className="text-[11px] opacity-70 mt-1">
+                                            Tell Juju &ldquo;Remember that...&rdquo; or add a preference above.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    memories.map((m) => (
+                                        <div
+                                            key={m.id}
+                                            className="p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-start justify-between gap-2 hover:border-white/[0.15] transition-all"
+                                        >
+                                            <div className="space-y-1">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-white/[0.08] text-white/70">
+                                                        {m.category || 'fact'}
+                                                    </span>
+                                                    {m.key && (
+                                                        <span className="text-[10px] text-white/45 font-mono">
+                                                            {m.key}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-xs text-white/85 leading-relaxed">
+                                                    {m.content}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteMemory(m.id)}
+                                                className="text-white/40 hover:text-rose-400 p-1.5 cursor-pointer transition-colors"
+                                                title="Delete memory"
+                                                aria-label="Delete memory"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    ) : (
+                        /* CHAT / DIALOGUE VIEW */
+                        <>
+                            <div className="flex-1 overflow-y-auto space-y-3 py-3 pr-1 max-h-[400px] no-scrollbar text-xs">
+                                {chatHistory.map((msg) => (
+                                    <div
+                                        key={msg.id}
+                                        className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
+                                    >
+                                        <div className="flex items-center gap-1.5 mb-1 px-1">
+                                            {msg.role === 'user' ? (
+                                                <>
+                                                    <span className="text-[10px] text-white/40">{msg.timestamp}</span>
+                                                    <span className="text-[10px] font-bold text-white/75">You</span>
+                                                    <User className="w-3 h-3 text-white/45" />
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Sparkles className="w-3 h-3 text-[#a3e635]" />
+                                                    <span className="text-[10px] font-bold text-white/85">Juju AI</span>
+                                                    <span className="text-[10px] text-white/40">{msg.timestamp}</span>
+                                                </>
+                                            )}
+                                        </div>
+
+                                        <div
+                                            className={`rounded-2xl px-3.5 py-2.5 max-w-[90%] leading-relaxed ${
+                                                msg.role === 'user'
+                                                    ? 'bg-gradient-to-r from-[#d8f95a] to-[#a3e635] text-[#111317] rounded-tr-xs font-semibold'
+                                                    : 'bg-white/[0.06] border border-white/[0.1] text-white/90 rounded-tl-xs'
+                                            }`}
+                                        >
+                                            {msg.text}
+                                            {msg.action && (
+                                                <div className="mt-2 pt-2 border-t border-white/10 flex items-center gap-1.5 text-[11px] font-semibold text-[#a3e635]">
+                                                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                                    <span>Action: {msg.action}</span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Assistant Message Tools */}
+                                        {msg.role === 'assistant' && (
+                                            <div className="flex items-center gap-3 mt-1 px-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => replayMessage(msg.text)}
+                                                    className="flex items-center gap-1 text-[10px] text-white/45 hover:text-white cursor-pointer"
+                                                    title="Replay voice audio"
+                                                >
+                                                    <Volume2 className="w-3 h-3" />
+                                                    <span>Play</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyText(msg.id, msg.text)}
+                                                    className="flex items-center gap-1 text-[10px] text-white/45 hover:text-white cursor-pointer"
+                                                    title="Copy text"
+                                                >
+                                                    {copiedId === msg.id ? (
+                                                        <><Check className="w-3 h-3 text-emerald-400" /><span className="text-emerald-400">Copied</span></>
+                                                    ) : (
+                                                        <><Copy className="w-3 h-3" /><span>Copy</span></>
+                                                    )}
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                                <div ref={chatEndRef} />
+                            </div>
+
+                            {/* Pending Confirmation Banner */}
+                            {pendingConfirmation && (
+                                <div className="mb-2 p-3 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex flex-col gap-2">
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
+                                        <AlertCircle className="w-4 h-4 shrink-0" />
+                                        <span>Confirm Action: {pendingConfirmation.action || 'Execute Action'}</span>
+                                    </div>
+                                    <p className="text-[11px] text-white/80">
+                                        {pendingConfirmation.warning || 'Are you sure you want to proceed?'}
+                                    </p>
+                                    <div className="flex items-center gap-2 mt-1">
+                                        <button
+                                            type="button"
+                                            onClick={handleConfirmAction}
+                                            className="flex-1 min-h-[38px] py-1.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                                        >
+                                            Confirm
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPendingConfirmation(null)}
+                                            className="flex-1 min-h-[38px] py-1.5 px-3 rounded-xl bg-white/10 border border-white/10 text-xs transition-colors cursor-pointer text-white/75 hover:text-white"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Command Input Form */}
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (!typedMessage.trim()) return;
+                                    handleSendCommand();
+                                }}
+                                className="pt-3 border-t border-white/[0.08] flex items-center gap-2"
+                            >
+                                <div className="relative flex-1">
+                                    <input
+                                        ref={inputRef}
+                                        type="text"
+                                        enterKeyHint="send"
+                                        value={typedMessage}
+                                        onChange={(e) => setTypedMessage(e.target.value)}
+                                        placeholder={
+                                            sttLang === 'ml-IN'
+                                                ? 'മലയാളത്തിലോ ഇംഗ്ലീഷിലോ ടൈപ്പ് ചെയ്യൂ...'
+                                                : 'Ask Juju in English or Malayalam...'
+                                        }
+                                        className="w-full min-h-[44px] pl-4 pr-10 py-2.5 rounded-full bg-white/[0.08] border border-white/[0.12] text-[16px] sm:text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#a3e635]/60 transition-all"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleMicToggle}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-white/50 hover:text-white cursor-pointer"
+                                        title="Click to speak"
+                                        aria-label="Speak command"
+                                    >
+                                        <Mic className={`w-4 h-4 ${displayState === 'LISTENING' ? 'text-[#a3e635] animate-pulse' : ''}`} />
+                                    </button>
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    disabled={!typedMessage.trim()}
+                                    className="w-11 h-11 rounded-full bg-white hover:bg-white/90 text-black disabled:opacity-30 transition-transform active:scale-95 cursor-pointer font-bold flex items-center justify-center shrink-0"
+                                    title="Send command"
+                                    aria-label="Send command"
+                                >
+                                    <CornerDownLeft className="w-4 h-4" />
+                                </button>
+                            </form>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {/* ------------------------------------------------------------- */}
+            {/* 3. REAL-TIME WORKSPACE AI INTELLIGENCE & TELEMETRY ROW         */}
             {/* ------------------------------------------------------------- */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                {/* Sprint & Task Health */}
                 <div className="rounded-2xl bg-surface-subtle/60 dark:bg-panel/50 border border-line p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-semibold text-muted">Sprint Progress</span>
@@ -1018,7 +1780,6 @@ export default function AiCommandCenter() {
                     </p>
                 </div>
 
-                {/* Pending Tasks */}
                 <div className="rounded-2xl bg-surface-subtle/60 dark:bg-panel/50 border border-line p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-semibold text-muted">Pending Tasks</span>
@@ -1037,7 +1798,6 @@ export default function AiCommandCenter() {
                     )}
                 </div>
 
-                {/* Active Projects */}
                 <div className="rounded-2xl bg-surface-subtle/60 dark:bg-panel/50 border border-line p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-semibold text-muted">Active Projects</span>
@@ -1050,7 +1810,6 @@ export default function AiCommandCenter() {
                     <span className="mt-1 text-[9px] font-bold text-cyan-600 dark:text-cyan-400">Roadmap active</span>
                 </div>
 
-                {/* Bug & Defect Watch */}
                 <div className="rounded-2xl bg-surface-subtle/60 dark:bg-panel/50 border border-line p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-semibold text-muted">Defect Watch</span>
@@ -1065,7 +1824,6 @@ export default function AiCommandCenter() {
                     <span className="mt-1 text-[9px] font-bold text-muted">{bugStats.retesting ?? 0} in retesting</span>
                 </div>
 
-                {/* Focus Logged Time */}
                 <div className="rounded-2xl bg-surface-subtle/60 dark:bg-panel/50 border border-line p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-semibold text-muted">Focus Tracked</span>
@@ -1078,7 +1836,6 @@ export default function AiCommandCenter() {
                     <span className="mt-1 text-[9px] font-semibold text-muted truncate">{timeStats.week_formatted || '0h'} this week</span>
                 </div>
 
-                {/* Live Context & Memories */}
                 <div className="rounded-2xl bg-surface-subtle/60 dark:bg-panel/50 border border-line p-3.5 flex flex-col justify-between">
                     <div className="flex items-center justify-between">
                         <span className="text-[11px] font-semibold text-muted">Live Grounding</span>
@@ -1095,635 +1852,7 @@ export default function AiCommandCenter() {
             </div>
 
             {/* ------------------------------------------------------------- */}
-            {/* 3. LIVE ERROR FALLBACK PROMPT                                   */}
-            {/* ------------------------------------------------------------- */}
-            {mode === 'live' && audioSuspended && !engineError && (
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-900 dark:text-cyan-200 text-xs">
-                    <div className="flex items-center gap-2 font-medium">
-                        <Mic className="w-4 h-4 text-cyan-500 shrink-0 animate-pulse" />
-                        <span>Browser paused live audio capture until you interact with the page.</span>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={handleMicToggle}
-                        className="px-3 py-1 rounded-xl bg-[#d8f95a] text-[#111317] font-bold hover:opacity-90 transition-opacity cursor-pointer text-xs"
-                    >
-                        Enable Microphone
-                    </button>
-                </div>
-            )}
-
-            {mode === 'live' && micWarning && !engineError && (
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs">
-                    <div className="flex items-center gap-2 font-medium">
-                        <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-                        <span>{micWarning}</span>
-                    </div>
-                </div>
-            )}
-
-            {mode === 'live' && engineError && (
-                <div className="flex items-center justify-between p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs">
-                    <div className="flex items-center gap-2 font-medium">
-                        <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-                        <span>Live stream notice: {engineError}</span>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={switchToRest}
-                        className="px-3 py-1 rounded-xl bg-amber-500 text-black font-bold hover:bg-amber-400 transition-colors cursor-pointer text-xs"
-                    >
-                        Use Humanoid Voice Mode
-                    </button>
-                </div>
-            )}
-
-            {/* ------------------------------------------------------------- */}
-            {/* 4. CORE DASHBOARD AI INTERACTION GRID                           */}
-            {/* ------------------------------------------------------------- */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                {/* LEFT: INTERACTIVE LIVE VOICE STAGE */}
-                <div className="lg:col-span-7 rounded-3xl bg-surface-subtle/50 dark:bg-panel/60 border border-line p-6 flex flex-col justify-between relative overflow-hidden shadow-sm min-h-[540px]">
-                    {/* Ambient background aura */}
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-gradient-to-tr from-[#d8f95a]/12 via-cyan-500/15 to-purple-500/15 blur-3xl pointer-events-none" />
-
-                    {/* Stage Top Bar */}
-                    <div className="relative z-10 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <TrawbitIcon className="w-5 h-5" />
-                            <span className="text-xs font-extrabold tracking-tight text-ink-bright">
-                                Voice Interaction Stage
-                            </span>
-                            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-panel border border-line text-[11px] font-semibold">
-                                <span className={`h-2 w-2 rounded-full ${getStateDotClass()}`} />
-                                <span className="text-ink-bright">{displayState}</span>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            {mode === 'live' && availableMics.length > 0 && (
-                                <select
-                                    value={selectedMicId || ''}
-                                    onChange={(e) => geminiNativeEngine.setMicDevice(e.target.value)}
-                                    aria-label="Select Microphone Input"
-                                    className="px-2.5 py-1 rounded-full bg-panel border border-line text-[11px] font-medium text-ink max-w-[190px] truncate focus:outline-none cursor-pointer"
-                                    title={selectedMicLabel || 'Select microphone'}
-                                >
-                                    <option value="">
-                                        Mic: {selectedMicLabel || 'System Default'}
-                                    </option>
-                                    {availableMics.map((m) => (
-                                        <option key={m.deviceId} value={m.deviceId}>
-                                            {m.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            )}
-                            <button
-                                type="button"
-                                onClick={handleResetSession}
-                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-panel hover:bg-panel-hover border border-line text-[11px] font-semibold text-muted hover:text-ink cursor-pointer transition-colors"
-                                title="Reset live audio stream"
-                            >
-                                <RotateCcw className="w-3 h-3" />
-                                <span>Reset Stream</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Centerpiece: Siri / Trawbit Living Orb */}
-                    <div className="relative z-10 flex flex-col items-center justify-center my-auto py-3 text-center">
-                        <div
-                            className="cursor-pointer group transition-transform hover:scale-105 active:scale-95"
-                            onClick={handleMicToggle}
-                            title={
-                                mode === 'live'
-                                    ? engineState === LIVE_STATE.SPEAKING
-                                        ? 'Click to interrupt'
-                                        : 'Live — speak freely or tap'
-                                    : engineState === LIVE_STATE.LISTENING
-                                    ? 'Click to finish speaking'
-                                    : engineState === LIVE_STATE.SPEAKING
-                                    ? 'Click to stop speaking'
-                                    : 'Click to speak'
-                            }
-                        >
-                            <TrawbitOrb
-                                state={displayState}
-                                audioLevel={audioLevel}
-                                size="expanded"
-                            />
-                        </div>
-
-                        {/* Title & Status */}
-                        <div className="mt-4">
-                            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-ink-bright">
-                                {getDisplayTitle()}
-                            </h2>
-                            <p className="text-xs sm:text-sm text-muted mt-1 font-medium max-w-md mx-auto">
-                                {mode === 'live'
-                                    ? isConnected
-                                        ? 'Continuous bidirectional audio streaming active · Say "Hey Juju", ask tasks, or speak naturally'
-                                        : 'Establishing low-latency WebSocket stream with Gemini 3.8 Live…'
-                                    : 'Tap the orb or button below to speak with humanoid neural voice'}
-                            </p>
-                        </div>
-
-                        {/* Real-time Streaming Transcripts */}
-                        <AnimatePresence>
-                            {inputTranscript && (
-                                <motion.div
-                                    key="input-transcript"
-                                    initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: -4 }}
-                                    className="mt-3 px-4 py-2 rounded-2xl bg-panel border border-cyan-500/30 shadow-sm max-w-[88%] text-center"
-                                >
-                                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-600 dark:text-cyan-400">
-                                        <Mic className="h-3.5 w-3.5 animate-pulse" />
-                                        &ldquo;{inputTranscript}&rdquo;
-                                    </span>
-                                </motion.div>
-                            )}
-                            {outputTranscript && engineState === LIVE_STATE.SPEAKING && (
-                                <motion.div
-                                    key="output-transcript"
-                                    initial={{ opacity: 0, y: 6 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0 }}
-                                    className="mt-2 px-4 py-2 rounded-2xl bg-panel border border-indigo-500/30 shadow-sm max-w-[88%] text-center"
-                                >
-                                    <span className="text-[11px] font-medium text-ink italic">
-                                        &ldquo;{outputTranscript}&rdquo;
-                                    </span>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-
-                        {/* Siri Multi-Frequency Waveform */}
-                        <div className="w-full mt-3 flex justify-center">
-                            <TrawbitVoiceWaveform
-                                state={displayState}
-                                audioLevel={audioLevel}
-                                barCount={33}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Bottom Action Bar */}
-                    <div className="relative z-10 pt-3 border-t border-line flex flex-col gap-2.5">
-                        <div className="flex items-center justify-center gap-3">
-                            {/* Mute Toggle */}
-                            <button
-                                type="button"
-                                onClick={handleToggleMute}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-full border text-xs font-bold transition-all cursor-pointer ${
-                                    isMuted
-                                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-500 dark:text-rose-400'
-                                        : 'bg-panel hover:bg-panel-hover border-line text-ink'
-                                }`}
-                            >
-                                {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                                <span>{isMuted ? 'Unmute' : 'Mute'}</span>
-                            </button>
-
-                            {/* Main Voice Button */}
-                            <button
-                                type="button"
-                                onClick={handleMicToggle}
-                                className={`flex items-center gap-2 px-6 py-2.5 rounded-full font-extrabold text-xs transition-all shadow-sm cursor-pointer active:scale-95 ${
-                                    displayState === 'LISTENING'
-                                        ? 'bg-cyan-500 text-white shadow-cyan-500/30 animate-pulse'
-                                        : displayState === 'SPEAKING'
-                                        ? 'bg-indigo-600 text-white shadow-indigo-500/30'
-                                        : displayState === 'THINKING'
-                                        ? 'bg-purple-600 text-white shadow-purple-500/30'
-                                        : 'bg-[#111317] hover:bg-black text-white dark:bg-[#d8f95a] dark:text-[#111317]'
-                                }`}
-                            >
-                                {displayState === 'LISTENING' ? (
-                                    <><Square className="w-3.5 h-3.5 fill-current" /><span>Finish Speaking</span></>
-                                ) : displayState === 'SPEAKING' ? (
-                                    <><Square className="w-3.5 h-3.5 fill-current" /><span>Interrupt / Stop</span></>
-                                ) : displayState === 'THINKING' ? (
-                                    <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Thinking...</span></>
-                                ) : mode === 'live' && isConnected ? (
-                                    <><Mic className="w-4 h-4 text-emerald-400" /><span>Live Streaming · Tap to Talk</span></>
-                                ) : (
-                                    <><Mic className="w-4 h-4" /><span>Tap to Talk</span></>
-                                )}
-                            </button>
-                        </div>
-
-                        {/* Quick Suggestion Chips */}
-                        <div className="flex items-center justify-center flex-wrap gap-1.5 pt-1">
-                            {QUICK_SUGGESTIONS.map((item, idx) => (
-                                <button
-                                    key={idx}
-                                    type="button"
-                                    onClick={() => handleSendCommand(item.text)}
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-panel hover:bg-panel-hover border border-line text-[11px] font-medium text-muted hover:text-ink transition-all cursor-pointer shadow-2xs"
-                                >
-                                    <span
-                                        className={`rounded-md px-1.5 py-px text-[9px] font-bold tracking-wide ${
-                                            item.lang === 'ML'
-                                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                                : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                        }`}
-                                    >
-                                        {item.lang}
-                                    </span>
-                                    {item.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-
-                {/* RIGHT: MULTI-TAB WORKSPACE INTELLIGENCE CONSOLE */}
-                <div className="lg:col-span-5 rounded-3xl bg-surface-subtle/50 dark:bg-panel/60 border border-line p-5 flex flex-col justify-between shadow-sm min-h-[540px]">
-                    {/* Console Header with Chat / Actions / Memory Tabs */}
-                    <div className="flex items-center justify-between pb-3 border-b border-line">
-                        <div className="flex items-center gap-1 p-0.5 rounded-xl bg-surface-subtle border border-line">
-                            <button
-                                type="button"
-                                onClick={() => setConsoleTab('chat')}
-                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                    consoleTab === 'chat'
-                                        ? 'bg-panel text-ink-bright shadow-xs'
-                                        : 'text-muted hover:text-ink'
-                                }`}
-                            >
-                                <Bot className="w-3.5 h-3.5 text-accent" />
-                                <span>Dialogue</span>
-                                <span className="text-[10px] px-1 rounded-md bg-surface-subtle text-muted">
-                                    {chatHistory.length}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setConsoleTab('actions')}
-                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                    consoleTab === 'actions'
-                                        ? 'bg-panel text-ink-bright shadow-xs'
-                                        : 'text-muted hover:text-ink'
-                                }`}
-                            >
-                                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                                <span>Live Actions</span>
-                                <span className="text-[10px] px-1 rounded-md bg-surface-subtle text-muted">
-                                    {liveActions.length}
-                                </span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setConsoleTab('memories');
-                                    fetchMemories();
-                                }}
-                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                    consoleTab === 'memories'
-                                        ? 'bg-panel text-ink-bright shadow-xs'
-                                        : 'text-muted hover:text-ink'
-                                }`}
-                            >
-                                <Brain className="w-3.5 h-3.5 text-violet-500" />
-                                <span>Context</span>
-                                <span className="text-[10px] px-1 rounded-md bg-surface-subtle text-muted">
-                                    {memories.length}
-                                </span>
-                            </button>
-                        </div>
-
-                        {consoleTab === 'chat' ? (
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setChatHistory([{
-                                        id: `init-${Date.now()}`,
-                                        role: 'assistant',
-                                        text: 'Chat history cleared. How can I help you today?',
-                                        timestamp: 'Just now',
-                                    }])
-                                }
-                                className="text-[11px] text-muted hover:text-ink cursor-pointer font-medium"
-                            >
-                                Clear
-                            </button>
-                        ) : consoleTab === 'actions' ? (
-                            <button
-                                type="button"
-                                onClick={() => setLiveActions([])}
-                                className="text-[11px] text-muted hover:text-ink cursor-pointer font-medium"
-                            >
-                                Reset Log
-                            </button>
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={handleClearAllMemories}
-                                className="text-[11px] text-rose-500 hover:text-rose-600 cursor-pointer font-medium"
-                            >
-                                Wipe All
-                            </button>
-                        )}
-                    </div>
-
-                    {/* TAB CONTENT */}
-                    {consoleTab === 'actions' ? (
-                        /* REAL-TIME LIVE TOOL AUDIT FEED */
-                        <div className="flex-1 flex flex-col justify-between py-3 max-h-[440px] text-xs">
-                            <div className="mb-2 px-1 flex items-center justify-between text-[11px] text-muted">
-                                <span>Real-time stream of tools invoked by Gemini Live</span>
-                                <span className="font-mono text-[10px] text-accent">NON_BLOCKING</span>
-                            </div>
-
-                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[380px] no-scrollbar">
-                                {liveActions.length === 0 ? (
-                                    <div className="py-12 text-center text-muted">
-                                        <Zap className="w-8 h-8 mx-auto mb-2 opacity-30 text-amber-500" />
-                                        <p className="font-semibold">No tool actions executed yet.</p>
-                                        <p className="text-[11px] opacity-70 mt-1 max-w-xs mx-auto">
-                                            Speak to Juju: &ldquo;Create a task&rdquo;, &ldquo;Wake up call&rdquo;, or &ldquo;Record work log&rdquo; to watch autonomous tools stream here!
-                                        </p>
-                                    </div>
-                                ) : (
-                                    liveActions.map((act) => (
-                                        <div
-                                            key={act.id}
-                                            className="p-3 rounded-2xl bg-panel border border-line flex flex-col gap-1.5 shadow-2xs hover:border-line-strong transition-all"
-                                        >
-                                            <div className="flex items-center justify-between">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="px-2 py-0.5 rounded-md bg-[#d8f95a]/20 text-[#111317] dark:text-[#d8f95a] text-[10px] font-mono font-bold">
-                                                        {act.tool}
-                                                    </span>
-                                                    <span className="text-[10px] text-muted font-mono">{act.timestamp}</span>
-                                                </div>
-                                                <span
-                                                    className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
-                                                        act.status === 'completed'
-                                                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                                            : act.status === 'running'
-                                                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 animate-pulse'
-                                                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                                                    }`}
-                                                >
-                                                    {act.status}
-                                                </span>
-                                            </div>
-
-                                            {act.args && Object.keys(act.args).length > 0 && (
-                                                <div className="bg-surface-subtle p-2 rounded-xl text-[10px] font-mono text-muted overflow-x-auto">
-                                                    {JSON.stringify(act.args)}
-                                                </div>
-                                            )}
-
-                                            {act.result && (
-                                                <p className="text-[11px] text-ink-bright font-medium">
-                                                    {typeof act.result === 'string' ? act.result : JSON.stringify(act.result)}
-                                                </p>
-                                            )}
-
-                                            {act.error && (
-                                                <p className="text-[11px] text-rose-500 font-medium">
-                                                    Error: {act.error}
-                                                </p>
-                                            )}
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        </div>
-                    ) : consoleTab === 'memories' ? (
-                        /* USER LONG-TERM MEMORY MANAGEMENT VIEW */
-                        <div className="flex-1 flex flex-col justify-between py-3 max-h-[440px] text-xs">
-                            <form onSubmit={handleCreateMemory} className="mb-3 space-y-2">
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="text"
-                                        placeholder="Add a fact, preference, or context..."
-                                        value={newMemoryText}
-                                        onChange={(e) => setNewMemoryText(e.target.value)}
-                                        className="flex-1 px-3 py-1.5 rounded-xl bg-panel border border-line text-xs text-ink placeholder:text-muted focus:outline-none focus:border-line-strong"
-                                    />
-                                    <select
-                                        value={newMemoryCategory}
-                                        onChange={(e) => setNewMemoryCategory(e.target.value)}
-                                        className="px-2 py-1.5 rounded-xl bg-panel border border-line text-[11px] text-muted focus:outline-none"
-                                    >
-                                        <option value="preference">Preference</option>
-                                        <option value="fact">Fact</option>
-                                        <option value="habit">Habit</option>
-                                        <option value="project_context">Project</option>
-                                    </select>
-                                    <button
-                                        type="submit"
-                                        className="p-1.5 rounded-xl bg-accent text-accent-fg hover:opacity-90 cursor-pointer transition-opacity"
-                                        title="Save memory"
-                                    >
-                                        <Plus className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </form>
-
-                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 max-h-[360px] no-scrollbar">
-                                {isLoadingMemories ? (
-                                    <div className="flex items-center justify-center py-8 text-muted">
-                                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                                        <span>Loading memories...</span>
-                                    </div>
-                                ) : memories.length === 0 ? (
-                                    <div className="py-8 text-center text-muted">
-                                        <Brain className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                                        <p className="font-medium">No saved memories yet.</p>
-                                        <p className="text-[11px] opacity-70 mt-1">
-                                            Tell Juju &ldquo;Remember that...&rdquo; or add a preference above!
-                                        </p>
-                                    </div>
-                                ) : (
-                                    memories.map((m) => (
-                                        <div
-                                            key={m.id}
-                                            className="p-2.5 rounded-xl bg-panel border border-line/70 flex items-start justify-between gap-2 hover:border-line transition-all"
-                                        >
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-surface-subtle text-muted">
-                                                        {m.category || 'fact'}
-                                                    </span>
-                                                    {m.key && (
-                                                        <span className="text-[10px] text-muted font-mono">
-                                                            {m.key}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p className="text-xs text-ink leading-relaxed">
-                                                    {m.content}
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteMemory(m.id)}
-                                                className="text-muted hover:text-rose-500 p-1 cursor-pointer transition-colors"
-                                                title="Delete memory"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        </div>
-                    ) : (
-                        /* CHAT / DIALOGUE VIEW */
-                        <>
-                            <div className="flex-1 overflow-y-auto space-y-3 py-3 pr-1 max-h-[380px] no-scrollbar text-xs">
-                                {chatHistory.map((msg) => (
-                                    <div
-                                        key={msg.id}
-                                        className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
-                                    >
-                                        <div className="flex items-center gap-1.5 mb-1 px-1">
-                                            {msg.role === 'user' ? (
-                                                <>
-                                                    <span className="text-[10px] text-muted">{msg.timestamp}</span>
-                                                    <span className="text-[10px] font-bold text-ink">You</span>
-                                                    <User className="w-3 h-3 text-muted" />
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <Sparkles className="w-3 h-3 text-accent" />
-                                                    <span className="text-[10px] font-bold text-ink-bright">Juju AI</span>
-                                                    <span className="text-[10px] text-muted">{msg.timestamp}</span>
-                                                </>
-                                            )}
-                                        </div>
-
-                                        <div
-                                            className={`rounded-2xl px-3.5 py-2.5 max-w-[90%] leading-relaxed shadow-2xs ${
-                                                msg.role === 'user'
-                                                    ? 'bg-[#111317] text-white dark:bg-[#d8f95a] dark:text-[#111317] rounded-tr-xs font-medium'
-                                                    : 'bg-panel border border-line text-ink rounded-tl-xs'
-                                            }`}
-                                        >
-                                            {msg.text}
-                                            {msg.action && (
-                                                <div className="mt-2 pt-2 border-t border-line/40 flex items-center gap-1.5 text-[11px] font-semibold text-accent">
-                                                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                                                    <span>Action: {msg.action}</span>
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        {/* Assistant Message Tools */}
-                                        {msg.role === 'assistant' && (
-                                            <div className="flex items-center gap-2 mt-1 px-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => replayMessage(msg.text)}
-                                                    className="flex items-center gap-1 text-[10px] text-muted hover:text-ink cursor-pointer"
-                                                    title="Replay voice audio"
-                                                >
-                                                    <Volume2 className="w-3 h-3" />
-                                                    <span>Play</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => copyText(msg.id, msg.text)}
-                                                    className="flex items-center gap-1 text-[10px] text-muted hover:text-ink cursor-pointer"
-                                                    title="Copy text"
-                                                >
-                                                    {copiedId === msg.id ? (
-                                                        <><Check className="w-3 h-3 text-emerald-500" /><span className="text-emerald-500">Copied</span></>
-                                                    ) : (
-                                                        <><Copy className="w-3 h-3" /><span>Copy</span></>
-                                                    )}
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                                <div ref={chatEndRef} />
-                            </div>
-
-                            {/* Pending Confirmation Banner */}
-                            {pendingConfirmation && (
-                                <div className="mb-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col gap-2">
-                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                                        <AlertCircle className="w-4 h-4 shrink-0" />
-                                        <span>Confirm Action: {pendingConfirmation.action || 'Execute Action'}</span>
-                                    </div>
-                                    <p className="text-[11px] text-ink">
-                                        {pendingConfirmation.warning || 'Are you sure you want to proceed?'}
-                                    </p>
-                                    <div className="flex items-center gap-2 mt-1">
-                                        <button
-                                            type="button"
-                                            onClick={handleConfirmAction}
-                                            className="flex-1 py-1.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer"
-                                        >
-                                            Confirm
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setPendingConfirmation(null)}
-                                            className="flex-1 py-1.5 px-3 rounded-xl bg-panel border border-line text-xs transition-colors cursor-pointer text-muted hover:text-ink"
-                                        >
-                                            Cancel
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Command Input Form */}
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    if (!typedMessage.trim()) return;
-                                    handleSendCommand();
-                                }}
-                                className="pt-3 border-t border-line flex items-center gap-2"
-                            >
-                                <div className="relative flex-1">
-                                    <input
-                                        ref={inputRef}
-                                        type="text"
-                                        value={typedMessage}
-                                        onChange={(e) => setTypedMessage(e.target.value)}
-                                        placeholder={
-                                            sttLang === 'ml-IN'
-                                                ? 'മലയാളത്തിലോ ഇംഗ്ലീഷിലോ ടൈപ്പ് ചെയ്യൂ...'
-                                                : 'Type a command in English or Malayalam...'
-                                        }
-                                        className="w-full pl-3.5 pr-9 py-2.5 rounded-2xl bg-panel border border-line text-xs text-ink placeholder:text-muted focus:outline-none focus:border-line-strong transition-all"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={handleMicToggle}
-                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink cursor-pointer"
-                                        title="Click to speak"
-                                    >
-                                        <Mic className={`w-3.5 h-3.5 ${displayState === 'LISTENING' ? 'text-cyan-500 animate-pulse' : ''}`} />
-                                    </button>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={!typedMessage.trim()}
-                                    className="p-2.5 rounded-2xl bg-[#111317] hover:bg-black text-white dark:bg-[#d8f95a] dark:text-[#111317] disabled:opacity-30 transition-transform active:scale-95 cursor-pointer font-bold"
-                                    title="Send command"
-                                >
-                                    <CornerDownLeft className="w-4 h-4" />
-                                </button>
-                            </form>
-                        </>
-                    )}
-                </div>
-            </div>
-
-            {/* ------------------------------------------------------------- */}
-            {/* 5. INTERACTIVE EXECUTIVE AI OPERATIONS DECK                     */}
+            {/* 4. INTERACTIVE EXECUTIVE AI OPERATIONS DECK                     */}
             {/* ------------------------------------------------------------- */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <button
@@ -1809,28 +1938,6 @@ export default function AiCommandCenter() {
                         <p className="text-[10px] text-muted">Executive summary</p>
                     </div>
                 </button>
-            </div>
-
-            {/* ------------------------------------------------------------- */}
-            {/* 6. BOTTOM BENTO ARCHITECTURE CARDS                             */}
-            {/* ------------------------------------------------------------- */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-                {CAPABILITY_CARDS.map((card, idx) => (
-                    <div
-                        key={idx}
-                        className="rounded-2xl bg-surface-subtle/50 dark:bg-panel/40 border border-line p-4 flex flex-col justify-between"
-                    >
-                        <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                                <h4 className="text-xs font-bold text-ink-bright">{card.title}</h4>
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-panel border border-line text-muted">
-                                    {card.badge}
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-muted leading-relaxed">{card.desc}</p>
-                        </div>
-                    </div>
-                ))}
             </div>
         </div>
     );
