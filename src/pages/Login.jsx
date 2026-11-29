@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { Alert, Button, Field } from '../components/ui';
 import { useToast } from '../components/Toast';
-import { KeyRound, Lock, Shield, UserCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock, Shield, UserCheck } from 'lucide-react';
 
 const EMPTY_FORM = {
     email: '',
@@ -24,6 +24,7 @@ export default function Login() {
     const [errors, setErrors] = useState({});
     const [message, setMessage] = useState(null);
     const [submitting, setSubmitting] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const isTesterPortal = portal === 'tester';
 
@@ -36,6 +37,7 @@ export default function Login() {
         setErrors({});
         setMessage(null);
         setForm(EMPTY_FORM);
+        setShowPassword(false);
     }
 
     async function handleSubmit(event) {
@@ -159,14 +161,34 @@ export default function Login() {
                                     <Field
                                         id="password"
                                         label="Admin Password"
-                                        type="password"
-                                        value={form.password}
-                                        onChange={update('password')}
                                         error={errors.password?.[0]}
-                                        autoComplete="current-password"
-                                        placeholder="••••••••"
-                                        required
-                                    />
+                                    >
+                                        <div className="relative">
+                                            <input
+                                                id="password"
+                                                type={showPassword ? 'text' : 'password'}
+                                                value={form.password}
+                                                onChange={update('password')}
+                                                aria-invalid={errors.password?.[0] ? true : undefined}
+                                                aria-describedby={errors.password?.[0] ? 'password-error' : undefined}
+                                                autoComplete="current-password"
+                                                placeholder="••••••••"
+                                                required
+                                                className={`w-full rounded-2xl border bg-panel pl-4 pr-11 py-2.5 text-sm text-ink
+                                                    placeholder:text-muted-dim transition-all duration-150 focus:outline-none focus:border-line-strong focus:ring-2 focus:ring-accent/30
+                                                    ${errors.password?.[0] ? 'border-danger' : 'border-line'}`}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowPassword((visible) => !visible)}
+                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                                aria-pressed={showPassword}
+                                                className="absolute inset-y-0 right-0 flex items-center px-3.5 text-muted hover:text-ink transition-colors cursor-pointer"
+                                            >
+                                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </button>
+                                        </div>
+                                    </Field>
                                 </>
                             ) : (
                                 <div className="space-y-4">
