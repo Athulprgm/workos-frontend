@@ -1012,6 +1012,7 @@ export default function JujuAssistant() {
                 onToggleLang={handleToggleLang}
                 wakeWordListening={wakeWordListening}
                 onToggleWakeWord={toggleWakeWordListening}
+                onOpenSettings={() => setShowSettingsDrawer(true)}
                 micError={micError || engineError}
                 audioSuspended={audioSuspended}
                 availableMics={availableMics}
@@ -1025,20 +1026,28 @@ export default function JujuAssistant() {
 
             {/* SETTINGS DRAWER OVERLAY */}
             {showSettingsDrawer && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
+                <div
+                    className="fixed inset-0 z-50 flex items-end sm:items-center justify-center px-2.5 sm:p-4 bg-black/70 backdrop-blur-md animate-fade-in"
+                    style={{
+                        paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0.75rem))',
+                        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))',
+                    }}
+                    onClick={() => setShowSettingsDrawer(false)}
+                >
                     <div
-                        className="w-full max-w-md rounded-[2rem] bg-[#0a0d14]/95 backdrop-blur-2xl border border-white/15 text-white p-5 shadow-[0_25px_80px_rgba(0,0,0,0.9)] space-y-4 max-h-[85vh] overflow-y-auto"
+                        className="w-full max-w-md rounded-[28px] sm:rounded-[2rem] bg-[#0a0d14]/95 siri-glass-panel border border-white/15 text-white p-4 sm:p-5 shadow-[0_25px_80px_rgba(0,0,0,0.9)] space-y-4 max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-1.5rem)] overflow-y-auto overscroll-contain"
                         onClick={(e) => e.stopPropagation()}
                     >
+                        <div className="sm:hidden w-9 h-1 rounded-full bg-white/25 mx-auto -mt-1 mb-1" aria-hidden="true" />
                         <div className="flex items-center justify-between border-b border-white/10 pb-3">
                             <div className="flex items-center gap-2">
                                 <Settings2 className="h-4 w-4 text-[#d8f95a]" />
-                                <h2 className="text-sm font-semibold tracking-wide">Juju & Voice Settings</h2>
+                                <h2 className="text-sm font-semibold tracking-wide">Juju &amp; Voice Settings</h2>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => setShowSettingsDrawer(false)}
-                                className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
+                                className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white transition-colors cursor-pointer"
                                 aria-label="Close Settings"
                             >
                                 <X className="h-4 w-4" />
@@ -1050,7 +1059,7 @@ export default function JujuAssistant() {
                             <button
                                 type="button"
                                 onClick={() => setActiveSettingsTab('voice')}
-                                className={`flex-1 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
+                                className={`flex-1 min-h-[36px] py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                                     activeSettingsTab === 'voice'
                                         ? 'bg-white/15 text-white shadow-xs font-semibold'
                                         : 'text-white/60 hover:text-white'
@@ -1061,7 +1070,7 @@ export default function JujuAssistant() {
                             <button
                                 type="button"
                                 onClick={() => setActiveSettingsTab('wakeword')}
-                                className={`flex-1 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
+                                className={`flex-1 min-h-[36px] py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                                     activeSettingsTab === 'wakeword'
                                         ? 'bg-white/15 text-white shadow-xs font-semibold'
                                         : 'text-white/60 hover:text-white'
@@ -1072,7 +1081,7 @@ export default function JujuAssistant() {
                             <button
                                 type="button"
                                 onClick={() => setActiveSettingsTab('dictionary')}
-                                className={`flex-1 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
+                                className={`flex-1 min-h-[36px] py-1.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                                     activeSettingsTab === 'dictionary'
                                         ? 'bg-white/15 text-white shadow-xs font-semibold'
                                         : 'text-white/60 hover:text-white'
@@ -1086,7 +1095,7 @@ export default function JujuAssistant() {
                         {activeSettingsTab === 'voice' && (
                             <div className="space-y-4 text-xs">
                                 <div>
-                                    <label className="block text-[11px] text-white/60 mb-1">Streaming Engine Mode</label>
+                                    <label className="block text-[11px] text-white/60 mb-1.5">Streaming Engine Mode</label>
                                     <div className="flex rounded-xl bg-white/5 border border-white/10 p-1 gap-1">
                                         <button
                                             type="button"
@@ -1094,7 +1103,7 @@ export default function JujuAssistant() {
                                                 setMode('live');
                                                 geminiNativeEngine.connect();
                                             }}
-                                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                            className={`flex-1 min-h-[36px] py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                                 mode === 'live'
                                                     ? 'bg-[#d8f95a] text-[#111317] shadow-xs'
                                                     : 'text-white/60 hover:text-white'
@@ -1108,7 +1117,7 @@ export default function JujuAssistant() {
                                                 setMode('rest');
                                                 geminiNativeEngine.disconnect();
                                             }}
-                                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                            className={`flex-1 min-h-[36px] py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                                                 mode === 'rest'
                                                     ? 'bg-[#d8f95a] text-[#111317] shadow-xs'
                                                     : 'text-white/60 hover:text-white'
@@ -1117,23 +1126,23 @@ export default function JujuAssistant() {
                                             Humanoid Voice
                                         </button>
                                     </div>
-                                    <p className="text-[10px] text-white/40 mt-1">
+                                    <p className="text-[11px] text-white/45 mt-1.5 leading-relaxed">
                                         Gemini Live provides sub-200ms bidirectional WebSocket streaming with human sweetening DSP.
                                     </p>
                                 </div>
 
                                 <div>
-                                    <label className="block text-[11px] text-white/60 mb-1">Voice Personality</label>
+                                    <label className="block text-[11px] text-white/60 mb-1.5">Voice Personality</label>
                                     <select
                                         value={geminiNativeEngine.voice || 'Aoede'}
                                         onChange={(e) => geminiNativeEngine.setVoice(e.target.value)}
-                                        className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white focus:outline-none"
+                                        className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/60"
                                     >
-                                        <option value="Aoede" className="bg-[#111317]">Aoede (Warm & Conversational)</option>
-                                        <option value="Kore" className="bg-[#111317]">Kore (Bright & Youthful)</option>
-                                        <option value="Puck" className="bg-[#111317]">Puck (Energetic & Expressive)</option>
-                                        <option value="Charon" className="bg-[#111317]">Charon (Deep & Grounded)</option>
-                                        <option value="Fenrir" className="bg-[#111317]">Fenrir (Authoritative & Crisp)</option>
+                                        <option value="Aoede" className="bg-[#111317]">Aoede (Warm &amp; Conversational)</option>
+                                        <option value="Kore" className="bg-[#111317]">Kore (Bright &amp; Youthful)</option>
+                                        <option value="Puck" className="bg-[#111317]">Puck (Energetic &amp; Expressive)</option>
+                                        <option value="Charon" className="bg-[#111317]">Charon (Deep &amp; Grounded)</option>
+                                        <option value="Fenrir" className="bg-[#111317]">Fenrir (Authoritative &amp; Crisp)</option>
                                     </select>
                                 </div>
                             </div>
@@ -1142,15 +1151,15 @@ export default function JujuAssistant() {
                         {/* TAB 2: WAKE WORD */}
                         {activeSettingsTab === 'wakeword' && (
                             <div className="space-y-4 text-xs">
-                                <div className="flex items-center justify-between p-3 rounded-2xl bg-white/5 border border-white/10">
+                                <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
                                     <div>
                                         <p className="font-semibold text-white">Wake Word Detection</p>
-                                        <p className="text-[10px] text-white/50">Listen for &ldquo;Hey Juju&rdquo;</p>
+                                        <p className="text-[11px] text-white/50">Listen for &ldquo;Hey Juju&rdquo;</p>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={toggleWakeWordListening}
-                                        className={`px-3 py-1.5 rounded-xl font-semibold transition-colors cursor-pointer ${
+                                        className={`min-h-[36px] px-3.5 py-1.5 rounded-xl font-semibold transition-colors cursor-pointer shrink-0 ${
                                             wakeWordListening ? 'bg-[#d8f95a] text-black font-bold' : 'bg-white/10 text-white'
                                         }`}
                                     >
@@ -1159,15 +1168,15 @@ export default function JujuAssistant() {
                                 </div>
 
                                 <div>
-                                    <label className="block text-[11px] text-white/60 mb-1">Picovoice AccessKey (Optional)</label>
+                                    <label className="block text-[11px] text-white/60 mb-1.5">Picovoice AccessKey (Optional)</label>
                                     <input
                                         type="password"
                                         value={accessKeyInput}
                                         onChange={(e) => setAccessKeyInput(e.target.value)}
                                         placeholder="Enter key for on-device WASM"
-                                        className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white focus:outline-none"
+                                        className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/60"
                                     />
-                                    <p className="text-[10px] text-white/40 mt-1">
+                                    <p className="text-[11px] text-white/45 mt-1.5">
                                         If left blank, Juju automatically uses zero-config continuous listening.
                                     </p>
                                 </div>
@@ -1177,20 +1186,20 @@ export default function JujuAssistant() {
                         {/* TAB 3: PRONUNCIATION DICTIONARY */}
                         {activeSettingsTab === 'dictionary' && (
                             <div className="space-y-3 text-xs">
-                                <div className="flex gap-2">
+                                <div className="flex flex-col sm:flex-row gap-2">
                                     <input
                                         type="text"
                                         placeholder="Word (e.g. WorkOS)"
                                         value={newWord}
                                         onChange={(e) => setNewWord(e.target.value)}
-                                        className="flex-1 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-white focus:outline-none"
+                                        className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/60"
                                     />
                                     <input
                                         type="text"
                                         placeholder="Phonetic (e.g. വർക്ക് ഓ എസ്)"
                                         value={newPhonetic}
                                         onChange={(e) => setNewPhonetic(e.target.value)}
-                                        className="flex-1 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-white focus:outline-none"
+                                        className="flex-1 min-h-[40px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/60"
                                     />
                                     <button
                                         type="button"
@@ -1203,19 +1212,19 @@ export default function JujuAssistant() {
                                                 setNewPhonetic('');
                                             }
                                         }}
-                                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-white transition-colors cursor-pointer"
+                                        className="min-h-[40px] px-4 py-2 rounded-xl bg-[#d8f95a] hover:bg-[#c9eb47] font-bold text-[#111317] transition-colors cursor-pointer shrink-0"
                                     >
                                         Add
                                     </button>
                                 </div>
 
-                                <div className="max-h-40 overflow-y-auto space-y-1">
+                                <div className="max-h-40 overflow-y-auto overscroll-contain space-y-1.5">
                                     {Object.entries(customDict).map(([word, phonetic]) => (
                                         <div
                                             key={word}
-                                            className="flex items-center justify-between p-2 rounded-xl bg-white/5 border border-white/5"
+                                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/5 border border-white/5"
                                         >
-                                            <span>
+                                            <span className="truncate">
                                                 <strong className="text-white">{word}</strong> → {phonetic}
                                             </span>
                                             <button
@@ -1226,9 +1235,10 @@ export default function JujuAssistant() {
                                                     setCustomDict(updated);
                                                     saveCustomDictionary(updated);
                                                 }}
-                                                className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                                                className="p-1.5 text-rose-400 hover:text-rose-300 cursor-pointer shrink-0"
+                                                aria-label={`Delete ${word}`}
                                             >
-                                                <Trash2 className="h-3.5 w-3.5" />
+                                                <Trash2 className="h-4 w-4" />
                                             </button>
                                         </div>
                                     ))}

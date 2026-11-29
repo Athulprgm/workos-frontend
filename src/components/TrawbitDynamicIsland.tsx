@@ -49,27 +49,10 @@ export const TrawbitDynamicIsland: React.FC<SiriFloatingOrbProps> = ({
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        transition={{ duration: 0.5 }}
-                        className="fixed inset-0 pointer-events-none z-40 select-none overflow-hidden"
-                    >
-                        {/* Chromatic edge blur bands in #D8F95A */}
-                        <div
-                            className="absolute inset-0 border-[3px] sm:border-[4px] rounded-none pointer-events-none transition-all duration-700"
-                            style={{
-                                borderImage:
-                                    'linear-gradient(135deg, rgba(216,249,90,0.9), rgba(163,230,53,0.85), rgba(52,211,153,0.85), rgba(234,252,147,0.9), rgba(216,249,90,0.9)) 1',
-                                filter: 'blur(1px)',
-                            }}
-                        />
-                        {/* Soft interior diffuse bleed */}
-                        <div
-                            className="absolute inset-0 pointer-events-none opacity-25"
-                            style={{
-                                boxShadow:
-                                    'inset 0 0 50px rgba(216,249,90,0.45), inset 0 0 100px rgba(163,230,53,0.3)',
-                            }}
-                        />
-                    </motion.div>
+                        transition={{ duration: 0.45 }}
+                        aria-hidden="true"
+                        className="fixed inset-0 pointer-events-none z-40 select-none siri-edge-glow"
+                    />
                 )}
             </AnimatePresence>
 
@@ -78,9 +61,10 @@ export const TrawbitDynamicIsland: React.FC<SiriFloatingOrbProps> = ({
             {/* ============================================================== */}
             <aside
                 aria-label="Juju AI Voice Assistant"
-                className="fixed right-4 sm:right-6 z-50 pointer-events-auto select-none flex flex-col items-center"
+                className="fixed z-50 pointer-events-auto select-none flex flex-col items-center"
                 style={{
-                    bottom: 'max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+                    right: 'max(1rem, calc(env(safe-area-inset-right, 0px) + 0.75rem))',
+                    bottom: 'max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
                 }}
             >
                 {/* THE 100% ROUND SIRI CHROMATIC ORB TRIGGER BUTTON (#D8F95A LIME SIGNATURE) */}

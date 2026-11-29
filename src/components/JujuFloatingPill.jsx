@@ -119,10 +119,10 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
     return (
         <aside
             aria-label="Juju Living Intelligence Assistant"
-            className="fixed top-0 left-1/2 -translate-x-1/2 z-50 pointer-events-auto select-none"
+            className="fixed top-0 left-1/2 -translate-x-1/2 z-50 pointer-events-auto select-none max-w-[calc(100vw-1rem)]"
             style={{
                 paddingTop: 'max(0.6rem, env(safe-area-inset-top, 0.6rem))',
-                width: isOpen ? 'min(calc(100vw - 1.25rem), 400px)' : 'auto',
+                width: isOpen ? 'min(calc(100vw - 1rem), 410px)' : 'auto',
                 transition: 'width 420ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
         >
@@ -244,14 +244,15 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                 {/* 2. EXPANDED STATE — ULTRA-MINIMAL SIRI INTERACTION CARD        */}
                 {/* ============================================================== */}
                 {isOpen && (
-                    <div className="flex flex-col gap-3.5">
+                    <div className="flex flex-col gap-3 max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-2.5rem)] overflow-y-auto overscroll-contain no-scrollbar">
                         {/* HEADER: Minimal Identity + Capsule Badges + Close */}
-                        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
-                            <div className="flex items-center gap-2">
-                                <div className="flex items-center gap-1.5">
-                                    <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
-                                    <span className="text-xs font-semibold tracking-wide text-white/80">
-                                        Juju Intelligence
+                        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                    <Sparkles className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                                    <span className="text-xs font-semibold tracking-wide text-white/85 truncate">
+                                        <span className="min-[390px]:hidden">Juju AI</span>
+                                        <span className="hidden min-[390px]:inline">Juju Intelligence</span>
                                     </span>
                                 </div>
 
@@ -262,7 +263,7 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                         e.stopPropagation();
                                         onToggleWakeWord();
                                     }}
-                                    className={`text-[10px] px-2 py-0.5 rounded-full border font-mono transition-all cursor-pointer flex items-center gap-1 ${
+                                    className={`text-[10px] px-2 py-1 rounded-full border font-mono transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
                                         wakeWordListening
                                             ? 'bg-teal-500/15 border-teal-500/35 text-teal-300 hover:bg-teal-500/25 shadow-[0_0_10px_rgba(45,212,191,0.2)]'
                                             : 'bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10'
@@ -270,11 +271,12 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                     title={wakeWordListening ? 'Wake Word Active: Say "Wake Up", "Hey Juju", or "Eda mone"' : 'Click to enable voice wake word'}
                                 >
                                     <span className={`h-1.5 w-1.5 rounded-full ${wakeWordListening ? 'bg-teal-400 animate-pulse' : 'bg-white/30'}`} />
-                                    <span>{wakeWordListening ? 'Wake: ON' : 'Wake: OFF'}</span>
+                                    <span className="hidden sm:inline">{wakeWordListening ? 'Wake: ON' : 'Wake: OFF'}</span>
+                                    <span className="sm:hidden">Wake</span>
                                 </button>
                             </div>
 
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 shrink-0">
                                 {/* Language Capsule: English / Malayalam */}
                                 <button
                                     type="button"
@@ -285,8 +287,9 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                     className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/80 font-medium transition-colors cursor-pointer"
                                     title="Switch Language"
                                 >
-                                    <Languages className="h-3 w-3 text-cyan-300" />
-                                    <span>{sttLang === 'ml-IN' ? 'മലയാളം' : 'English'}</span>
+                                    <Languages className="h-3 w-3 text-cyan-300 shrink-0" />
+                                    <span className="min-[390px]:hidden">{sttLang === 'ml-IN' ? 'ML' : 'EN'}</span>
+                                    <span className="hidden min-[390px]:inline">{sttLang === 'ml-IN' ? 'മലയാളം' : 'English'}</span>
                                 </button>
 
                                 {/* Settings Drawer Button */}
@@ -296,7 +299,7 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                         e.stopPropagation();
                                         onOpenSettings();
                                     }}
-                                    className="p-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/60 hover:text-white transition-colors cursor-pointer"
+                                    className="w-8 h-8 flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/60 hover:text-white transition-colors cursor-pointer"
                                     title="Assistant Settings"
                                     aria-label="Settings"
                                 >
@@ -310,7 +313,7 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                         e.stopPropagation();
                                         onToggleOpen();
                                     }}
-                                    className="p-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/60 hover:text-white transition-colors cursor-pointer"
+                                    className="w-8 h-8 flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/60 hover:text-white transition-colors cursor-pointer"
                                     title="Collapse"
                                     aria-label="Collapse"
                                 >
@@ -399,7 +402,7 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
 
                         {/* QUICK ACTION PROMPT CHIPS (Minimal 1-Tap Siri Actions) */}
                         {!isListening && !isProcessing && (
-                            <div className="flex items-center justify-center gap-1.5 pt-0.5">
+                            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-center pt-0.5">
                                 {QUICK_SUGGESTIONS.map((s, idx) => {
                                     const IconComponent = s.icon;
                                     return (
@@ -410,9 +413,9 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                                 e.stopPropagation();
                                                 onSubmitText(s.text);
                                             }}
-                                            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/70 hover:text-white transition-all cursor-pointer hover:border-white/20 active:scale-95"
+                                            className="shrink-0 min-h-[34px] flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[11px] text-white/75 hover:text-white transition-all cursor-pointer hover:border-white/20 active:scale-95"
                                         >
-                                            <IconComponent className="h-3 w-3 text-cyan-300" />
+                                            <IconComponent className="h-3 w-3 text-cyan-300 shrink-0" />
                                             <span>{s.label}</span>
                                         </button>
                                     );
@@ -462,10 +465,11 @@ export const JujuFloatingPill = memo(function JujuFloatingPill({
                                     <input
                                         ref={textInputRef}
                                         type="text"
+                                        enterKeyHint="send"
                                         value={textInput}
                                         onChange={(e) => setTextInput(e.target.value)}
                                         placeholder="Type request to Juju..."
-                                        className="w-full px-3.5 py-2 pr-9 rounded-2xl bg-white/[0.08] border border-white/20 text-white text-xs focus:outline-none focus:border-cyan-400/60 focus:bg-white/[0.12] transition-colors placeholder:text-white/40"
+                                        className="w-full min-h-[42px] px-3.5 py-2 pr-10 rounded-2xl bg-white/[0.08] border border-white/20 text-white text-[16px] sm:text-xs focus:outline-none focus:border-cyan-400/60 focus:bg-white/[0.12] transition-colors placeholder:text-white/40"
                                     />
                                     <button
                                         type="submit"
