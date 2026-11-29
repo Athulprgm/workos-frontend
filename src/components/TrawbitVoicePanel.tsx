@@ -4,25 +4,16 @@ import {
     X,
     AlertCircle,
     Send,
-    Globe,
     RefreshCw,
     Volume2,
     VolumeX,
     Mic,
-    MicOff,
     Square,
     Keyboard,
     CornerDownLeft,
-    Sparkles,
-    Flame,
-    Clock,
-    FileText,
     Settings2,
 } from 'lucide-react';
 import { TrawbitVoicePanelProps } from '../types/voice';
-import { TrawbitOrb } from './TrawbitOrb';
-import { TrawbitVoiceWaveform } from './TrawbitVoiceWaveform';
-import { TrawbitIcon } from './TrawbitIcon';
 
 interface MicDeviceInfo {
     deviceId: string;
@@ -44,22 +35,46 @@ interface ExtendedVoicePanelProps extends TrawbitVoicePanelProps {
 }
 
 const QUICK_SUGGESTIONS = [
-    { label: 'Wake-up call', icon: Sparkles, text: 'Wake up call' },
-    { label: 'Pending tasks', icon: Flame, text: 'Show my pending tasks' },
-    { label: 'Log 30m', icon: Clock, text: 'Log 30 minutes on current project' },
-    { label: 'Daily report', icon: FileText, text: "Generate today's report" },
+    { label: 'Pending tasks', text: 'Show my pending tasks' },
+    { label: 'Log 30m', text: 'Log 30 minutes on current project' },
+    { label: 'Daily report', text: "Generate today's report" },
 ];
 
 /**
- * Juju AI — Siri Chromatic Voice Panel (Apple Intelligence with #D8F95A Signature)
+ * Renders bold Siri-style hero text with the final word highlighted
+ * in a luminous lime-to-cyan gradient.
+ */
+function renderGradientHeroText(rawText: string, showEllipsis = false) {
+    const trimmed = rawText.trim();
+    if (!trimmed) return null;
+
+    const parts = trimmed.split(/\s+/);
+    const lastWord = parts.pop() || '';
+    const leadingText = parts.join(' ');
+
+    return (
+        <>
+            {leadingText && <span className="text-white">{leadingText} </span>}
+            <span className="bg-gradient-to-r from-[#a3e635] via-[#4ade80] to-[#38bdf8] bg-clip-text text-transparent">
+                {lastWord}
+            </span>
+            {showEllipsis && (
+                <span className="text-white/35 tracking-[0.06em]">...</span>
+            )}
+        </>
+    );
+}
+
+/**
+ * Juju AI — Minimalist OLED Siri Voice Overlay
  *
- * Mobile & iPhone first:
- * - Bottom-anchored floating Siri glass sheet on mobile (< sm), centered modal on desktop
- * - Safe-area inset support (Dynamic Island notch + Home Indicator)
- * - visualViewport tracking so iOS virtual keyboard never clips the input or controls
- * - 16px mobile input/select font size to prevent iOS Safari auto-zoom
- * - >= 40-44px Apple HIG touch targets across all header and dock actions
- * - GPU-friendly Apple Intelligence perimeter edge glow
+ * Matches the pure black OLED Siri experience:
+ * - Full-screen OLED black on mobile/iPhone, sleek rounded OLED card on desktop
+ * - Minimalist top status indicator ([lime dot] Listening) & circular Close button
+ * - Large kinetic hero typography with lime-to-cyan gradient accent on the active word
+ * - Subtle inline metadata row (Language · Mic device + quiet settings trigger)
+ * - Soft bottom lime-to-teal-to-blue aurora glow behind a frosted 3-button pill dock
+ * - visualViewport keyboard tracking & 16px mobile inputs to prevent iOS Safari auto-zoom
  */
 export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
     isOpen,
@@ -80,8 +95,6 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
     onCancelConfirmation,
     sttLang = 'en-IN',
     onToggleLang,
-    wakeWordListening = true,
-    onToggleWakeWord,
     onOpenSettings,
     micError = null,
     audioSuspended = false,
@@ -91,7 +104,6 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
     micWarning = null,
     onSelectMic,
     mode = 'live',
-    onToggleMode,
 }) => {
     const [textInput, setTextInput] = useState('');
     const [showKeyboard, setShowKeyboard] = useState(false);
@@ -101,7 +113,7 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
     });
     const textInputRef = useRef<HTMLInputElement>(null);
 
-    // Lock background body scroll on iOS/mobile when panel is open
+    // Lock background body scroll while overlay is open
     useEffect(() => {
         if (!isOpen) return;
         const prevOverflow = document.body.style.overflow;
@@ -114,7 +126,7 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
         };
     }, [isOpen]);
 
-    // Track iOS Safari visualViewport so virtual keyboard never obscures the sheet
+    // Track iOS Safari visualViewport so virtual keyboard never obscures the dock/input
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined' || !window.visualViewport) {
             setViewportBox({ height: null, offsetTop: 0 });
@@ -136,7 +148,6 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
         };
     }, [isOpen]);
 
-    // Reset keyboard toggle cleanly when closing
     useEffect(() => {
         if (!isOpen) {
             setShowKeyboard(false);
@@ -149,7 +160,7 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
     const isMutedState = state === 'MUTED' || isMuted;
     const isError = state === 'ERROR' || Boolean(micError);
 
-    const handleOrbClick = () => {
+    const handlePrimaryAction = () => {
         if (audioSuspended) {
             onStartListening();
         } else if (isListening) {
@@ -170,340 +181,301 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
         }
     };
 
-    const handleSuggestionClick = (promptText: string) => {
-        onSubmitText(promptText);
-    };
+    // Determine status dot color and label
+    const statusLabel = isError
+        ? 'Voice Error'
+        : audioSuspended
+        ? 'Tap to enable audio'
+        : isListening
+        ? 'Listening'
+        : isThinking
+        ? 'Thinking'
+        : isSpeaking
+        ? 'Speaking'
+        : isMutedState
+        ? 'Muted'
+        : 'Ready';
 
-    const isCompactMobileKeyboard = showKeyboard && viewportBox.height !== null && viewportBox.height < 560;
+    const statusDotClass = isError
+        ? 'bg-rose-400 shadow-[0_0_10px_rgba(251,113,133,0.9)]'
+        : audioSuspended
+        ? 'bg-amber-400 animate-pulse shadow-[0_0_10px_rgba(251,191,36,0.9)]'
+        : isListening
+        ? 'bg-[#a3e635] shadow-[0_0_12px_rgba(163,230,53,0.95)] animate-pulse'
+        : isThinking
+        ? 'bg-[#38bdf8] shadow-[0_0_12px_rgba(56,189,248,0.9)] animate-pulse'
+        : isSpeaking
+        ? 'bg-[#d8f95a] shadow-[0_0_12px_rgba(216,249,90,0.95)] animate-pulse'
+        : isMutedState
+        ? 'bg-rose-400/70'
+        : 'bg-[#a3e635]/80';
+
+    // Audio-reactive aurora opacity & scale
+    const activeGlowOpacity = isError
+        ? 0.45
+        : isListening || isSpeaking
+        ? Math.min(0.95, 0.62 + audioLevel * 0.45)
+        : isThinking
+        ? 0.72
+        : 0.5;
+
+    const activeGlowScale = isListening || isSpeaking ? 1 + Math.min(audioLevel * 0.14, 0.14) : 1;
+
+    const langName = sttLang === 'ml-IN' ? 'Malayalam' : 'English';
+    const micDisplayName = selectedMicLabel || (mode === 'live' ? 'System Mic' : 'Voice Mic');
+    const activeReplyText = speakingText || latestResponse;
 
     return (
         <AnimatePresence>
             {isOpen && (
                 <div
-                    className="fixed inset-x-0 z-50 flex items-end sm:items-center justify-center px-2.5 sm:p-4 pointer-events-auto select-none"
+                    className="fixed inset-x-0 z-50 flex items-stretch sm:items-center justify-center sm:p-5 pointer-events-auto select-none"
                     style={{
                         top: viewportBox.offsetTop ? `${viewportBox.offsetTop}px` : 0,
                         height: viewportBox.height ? `${viewportBox.height}px` : '100dvh',
-                        paddingTop: 'max(0.65rem, env(safe-area-inset-top, 0.65rem))',
-                        paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom, 0.6rem))',
                     }}
                 >
-                    {/* 1. BACKDROP BLUR */}
+                    {/* Desktop Backdrop */}
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.22 }}
                         onClick={onClose}
-                        className="fixed inset-0 bg-black/65 backdrop-blur-xl cursor-pointer"
+                        className="fixed inset-0 bg-black/75 backdrop-blur-xl cursor-pointer hidden sm:block"
                     />
 
-                    {/* 1.5 APPLE INTELLIGENCE FULL-SCREEN PERIMETER AURORA GLOW */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.35 }}
-                        aria-hidden="true"
-                        className="fixed inset-0 pointer-events-none siri-edge-glow"
-                    />
-
-                    {/* 2. SIRI CONVERSATIONAL FLOATING SHEET (BOTTOM-DOCKED ON IPHONE, CENTERED ON DESKTOP) */}
+                    {/* MAIN OLED BLACK SIRI SURFACE (Full-screen on iPhone, rounded card on Desktop) */}
                     <motion.div
                         role="dialog"
                         aria-modal="true"
-                        aria-label="Juju Intelligence Voice Assistant"
-                        initial={{ opacity: 0, scale: 0.94, y: 40 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.94, y: 36 }}
+                        aria-label="Juju Voice Assistant"
+                        initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 24, scale: 0.98 }}
                         transition={{
                             type: 'spring',
-                            stiffness: 420,
+                            stiffness: 400,
                             damping: 32,
                             mass: 0.85,
                         }}
                         onClick={(e) => e.stopPropagation()}
-                        className="relative w-full max-w-[440px] max-h-full rounded-[30px] sm:rounded-[38px] bg-[#070b14]/92 siri-glass-panel border border-white/[0.15] shadow-[0_24px_80px_rgba(0,0,0,0.95),0_0_50px_rgba(216,249,90,0.22)] px-4 pt-2.5 pb-4 sm:p-6 flex flex-col items-center overflow-hidden"
+                        className="relative w-full h-full sm:max-w-[420px] sm:h-[min(760px,90dvh)] bg-black sm:rounded-[44px] sm:border sm:border-white/[0.12] sm:shadow-[0_32px_100px_rgba(0,0,0,0.95)] flex flex-col justify-between overflow-hidden"
+                        style={{
+                            paddingTop: 'max(1.1rem, env(safe-area-inset-top, 1.1rem))',
+                            paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 1.25rem))',
+                            paddingLeft: 'max(1.5rem, env(safe-area-inset-left, 1.5rem))',
+                            paddingRight: 'max(1.5rem, env(safe-area-inset-right, 1.5rem))',
+                        }}
                     >
-                        {/* iOS Bottom Sheet Drag / Grabber Indicator (Mobile only) */}
-                        <div className="sm:hidden w-9 h-1 rounded-full bg-white/25 mb-2.5 shrink-0" aria-hidden="true" />
+                        {/* BOTTOM CHROMATIC AURORA GLOW (LIME -> TEAL -> SKY BLUE) */}
+                        <motion.div
+                            aria-hidden="true"
+                            animate={{
+                                opacity: activeGlowOpacity,
+                                scale: activeGlowScale,
+                            }}
+                            transition={{
+                                opacity: { duration: 0.25 },
+                                scale: { type: 'spring', stiffness: 260, damping: 24 },
+                            }}
+                            className="pointer-events-none absolute -bottom-16 inset-x-[-18%] h-[320px] sm:h-[300px] origin-bottom"
+                            style={{
+                                background: isError
+                                    ? 'radial-gradient(ellipse 75% 70% at 50% 95%, rgba(244, 63, 94, 0.42) 0%, rgba(190, 18, 60, 0.16) 48%, transparent 78%)'
+                                    : 'radial-gradient(ellipse 52% 68% at 22% 96%, rgba(145, 206, 65, 0.52) 0%, transparent 72%), radial-gradient(ellipse 56% 72% at 72% 96%, rgba(45, 198, 224, 0.48) 0%, transparent 74%), radial-gradient(ellipse 70% 55% at 50% 100%, rgba(74, 222, 128, 0.26) 0%, transparent 75%)',
+                                filter: 'blur(38px)',
+                            }}
+                        />
 
-                        {/* Top Ambient Chromatic Aurora Light Bleed in #D8F95A */}
-                        <div className="absolute top-0 inset-x-0 h-32 bg-gradient-to-b from-[#d8f95a]/20 via-[#a3e635]/8 to-transparent pointer-events-none" />
-                        <div className="absolute inset-x-6 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#d8f95a]/80 to-transparent pointer-events-none" />
-
-                        {/* TOP HEADER BAR — ZERO-OVERFLOW RESPONSIVE LAYOUT */}
-                        <div className="w-full flex items-center justify-between gap-2 z-10 mb-2 shrink-0">
-                            {/* Juju Identity */}
-                            <div className="flex items-center gap-1.5 min-w-0">
-                                <TrawbitIcon className="w-4 h-4 drop-shadow-[0_0_8px_rgba(216,249,90,0.9)] shrink-0" />
-                                <span className="text-xs font-semibold tracking-wide text-white/90 truncate">
-                                    <span className="min-[400px]:hidden">Juju AI</span>
-                                    <span className="hidden min-[400px]:inline">Juju Intelligence</span>
+                        {/* 1. TOP HEADER BAR */}
+                        <div className="relative z-10 flex items-center justify-between pt-1 shrink-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${statusDotClass}`} />
+                                <span className="text-[15px] font-medium tracking-[-0.01em] text-white/80 truncate">
+                                    {statusLabel}
                                 </span>
                             </div>
 
-                            {/* Top Bar Actions: Mode, Language, Wake, Settings & Close */}
-                            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                                {onToggleMode && (
-                                    <button
-                                        type="button"
-                                        onClick={onToggleMode}
-                                        className={`h-8 sm:h-7 px-2 sm:px-2.5 rounded-full border text-[10px] font-extrabold transition-all flex items-center gap-1 cursor-pointer ${
-                                            mode === 'live'
-                                                ? 'bg-[#d8f95a]/20 border-[#d8f95a]/50 text-[#d8f95a] shadow-[0_0_10px_rgba(216,249,90,0.25)]'
-                                                : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
-                                        }`}
-                                        title="Toggle between Gemini Live Streaming and Humanoid Voice"
-                                    >
-                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${mode === 'live' ? 'bg-[#d8f95a] animate-ping' : 'bg-white/30'}`} />
-                                        <span className="min-[400px]:hidden">{mode === 'live' ? 'LIVE' : 'VOICE'}</span>
-                                        <span className="hidden min-[400px]:inline">{mode === 'live' ? 'LIVE' : 'HUMANOID'}</span>
-                                    </button>
-                                )}
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="w-11 h-11 rounded-full bg-white/[0.09] hover:bg-white/[0.16] active:scale-95 border border-white/[0.06] flex items-center justify-center text-white/80 hover:text-white transition-all cursor-pointer shrink-0"
+                                title="Close"
+                                aria-label="Close Juju"
+                            >
+                                <X className="w-5 h-5 stroke-[1.8]" />
+                            </button>
+                        </div>
 
-                                {onToggleLang && (
+                        {/* 2. HERO TYPOGRAPHY & INLINE METADATA */}
+                        <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center overflow-y-auto overscroll-contain no-scrollbar py-6">
+                            {/* Main Transcript / Prompt / Response */}
+                            <div className="w-full">
+                                {isError ? (
+                                    <div className="space-y-4">
+                                        <p className="text-[28px] sm:text-[32px] leading-[1.16] tracking-[-0.025em] font-bold text-rose-300">
+                                            {micError || 'Microphone access needed.'}
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={onStartListening}
+                                            className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-white text-sm font-medium transition-colors cursor-pointer"
+                                        >
+                                            <RefreshCw className="w-4 h-4 text-[#a3e635]" />
+                                            Retry Mic
+                                        </button>
+                                    </div>
+                                ) : transcriptInput && transcriptInput.trim().length > 0 ? (
+                                    <motion.h1
+                                        key="live-transcript"
+                                        initial={{ opacity: 0.6, y: 4 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        className="text-[36px] min-[400px]:text-[40px] leading-[1.12] tracking-[-0.03em] font-bold break-words"
+                                    >
+                                        {renderGradientHeroText(transcriptInput, isListening)}
+                                    </motion.h1>
+                                ) : isSpeaking && activeReplyText ? (
+                                    <motion.div
+                                        key="speaking-reply"
+                                        initial={{ opacity: 0, y: 6 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        className="max-h-[42dvh] overflow-y-auto overscroll-contain no-scrollbar pr-1"
+                                    >
+                                        <p
+                                            className={`${
+                                                activeReplyText.length > 140
+                                                    ? 'text-[22px] sm:text-[24px] leading-[1.32]'
+                                                    : 'text-[28px] sm:text-[32px] leading-[1.18]'
+                                            } tracking-[-0.025em] font-semibold text-white/95 break-words`}
+                                        >
+                                            {activeReplyText}
+                                        </p>
+                                    </motion.div>
+                                ) : isThinking ? (
+                                    <h1 className="text-[36px] min-[400px]:text-[40px] leading-[1.12] tracking-[-0.03em] font-bold">
+                                        {renderGradientHeroText('Thinking', true)}
+                                    </h1>
+                                ) : isListening ? (
+                                    <h1 className="text-[36px] min-[400px]:text-[40px] leading-[1.12] tracking-[-0.03em] font-bold">
+                                        {renderGradientHeroText(
+                                            sttLang === 'ml-IN' ? 'സംസാരിക്കൂ' : 'Go ahead, I’m listening',
+                                            true
+                                        )}
+                                    </h1>
+                                ) : latestResponse ? (
+                                    <div className="max-h-[42dvh] overflow-y-auto overscroll-contain no-scrollbar pr-1">
+                                        <p
+                                            className={`${
+                                                latestResponse.length > 140
+                                                    ? 'text-[22px] sm:text-[24px] leading-[1.32]'
+                                                    : 'text-[28px] sm:text-[32px] leading-[1.18]'
+                                            } tracking-[-0.025em] font-semibold text-white/90 break-words`}
+                                        >
+                                            {latestResponse}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <h1 className="text-[36px] min-[400px]:text-[40px] leading-[1.12] tracking-[-0.03em] font-bold">
+                                        {renderGradientHeroText('How can I help you', true)}
+                                    </h1>
+                                )}
+                            </div>
+
+                            {/* Subtle Metadata Line: "English · MacBook Mic" + Inline Mic Picker & Settings */}
+                            <div className="mt-8 flex items-center gap-1.5 flex-wrap text-[15px] text-white/50 font-normal">
+                                {onToggleLang ? (
                                     <button
                                         type="button"
                                         onClick={onToggleLang}
-                                        className="h-8 sm:h-7 flex items-center gap-1 px-2 sm:px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-white/85 hover:text-white border border-white/10 text-[11px] font-medium transition-all cursor-pointer"
-                                        title="Click to toggle language (English / Malayalam)"
+                                        className="hover:text-white/85 transition-colors cursor-pointer"
+                                        title="Switch Language (English / Malayalam)"
                                     >
-                                        <Globe className="w-3 h-3 text-[#d8f95a] shrink-0" />
-                                        <span className="min-[400px]:hidden">{sttLang === 'ml-IN' ? 'ML' : 'EN'}</span>
-                                        <span className="hidden min-[400px]:inline">{sttLang === 'ml-IN' ? 'മലയാളം' : 'English'}</span>
+                                        {langName}
                                     </button>
+                                ) : (
+                                    <span>{langName}</span>
                                 )}
 
-                                {onToggleWakeWord && (
-                                    <button
-                                        type="button"
-                                        onClick={onToggleWakeWord}
-                                        className={`h-8 sm:h-7 px-2 rounded-full border text-[10px] font-mono transition-all flex items-center gap-1 cursor-pointer ${
-                                            wakeWordListening
-                                                ? 'bg-[#d8f95a]/15 border-[#d8f95a]/35 text-[#d8f95a]'
-                                                : 'bg-white/5 border-white/10 text-white/45'
-                                        }`}
-                                        title={wakeWordListening ? 'Wake Word Active' : 'Wake Word Disabled'}
-                                        aria-label={wakeWordListening ? 'Disable wake word' : 'Enable wake word'}
-                                    >
-                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${wakeWordListening ? 'bg-[#d8f95a] animate-pulse' : 'bg-white/30'}`} />
-                                        <span className="hidden sm:inline">{wakeWordListening ? 'Wake: ON' : 'Wake: OFF'}</span>
-                                        <span className="sm:hidden">Wake</span>
-                                    </button>
+                                <span aria-hidden="true">·</span>
+
+                                {mode === 'live' && availableMics.length > 0 && onSelectMic ? (
+                                    <label className="relative inline-flex items-center cursor-pointer hover:text-white/85 transition-colors max-w-[210px]">
+                                        <span className="truncate">{micDisplayName}</span>
+                                        <select
+                                            value={selectedMicId || ''}
+                                            onChange={(e) => onSelectMic(e.target.value)}
+                                            aria-label="Select Microphone Input"
+                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[16px]"
+                                        >
+                                            <option value="" className="bg-[#0b101b] text-white">
+                                                Default ({selectedMicLabel || 'System Mic'})
+                                            </option>
+                                            {availableMics.map((m) => (
+                                                <option key={m.deviceId} value={m.deviceId} className="bg-[#0b101b] text-white">
+                                                    {m.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                ) : (
+                                    <span className="truncate max-w-[210px]">{micDisplayName}</span>
                                 )}
 
                                 {onOpenSettings && (
                                     <button
                                         type="button"
                                         onClick={onOpenSettings}
-                                        className="flex items-center justify-center w-9 h-9 sm:w-7 sm:h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.15] text-white/65 hover:text-white transition-colors cursor-pointer border border-white/10"
+                                        className="ml-1 p-1.5 rounded-full text-white/35 hover:text-white/85 hover:bg-white/[0.08] transition-colors cursor-pointer"
                                         title="Juju & Voice Settings"
                                         aria-label="Assistant Settings"
                                     >
                                         <Settings2 className="w-3.5 h-3.5" />
                                     </button>
                                 )}
+                            </div>
 
+                            {/* Quiet Mic Warning if present */}
+                            {micWarning && !isError && (
+                                <p className="mt-3 text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-2xl px-3.5 py-2 leading-snug max-w-full">
+                                    {micWarning}
+                                </p>
+                            )}
+
+                            {/* Audio Suspended Tap Banner */}
+                            {audioSuspended && !isError && (
                                 <button
                                     type="button"
-                                    onClick={onClose}
-                                    className="flex items-center justify-center w-9 h-9 sm:w-7 sm:h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.18] text-white/75 hover:text-white transition-colors cursor-pointer border border-white/15"
-                                    title="Close Juju"
-                                    aria-label="Close"
+                                    onClick={onStartListening}
+                                    className="mt-4 self-start inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-medium cursor-pointer"
                                 >
-                                    <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                                    <Mic className="w-3.5 h-3.5 animate-pulse" />
+                                    Tap to resume audio
                                 </button>
-                            </div>
+                            )}
+
+                            {/* Quick Action Chips (Shown quietly only when idle & not typing) */}
+                            {!isListening && !isThinking && !isSpeaking && !showKeyboard && !transcriptInput && !latestResponse && (
+                                <div className="mt-5 flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                                    {QUICK_SUGGESTIONS.map((item, idx) => (
+                                        <button
+                                            key={idx}
+                                            type="button"
+                                            onClick={() => onSubmitText(item.text)}
+                                            className="shrink-0 px-3.5 py-1.5 min-h-[34px] rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.08] text-xs font-medium text-white/75 hover:text-white transition-all cursor-pointer active:scale-95"
+                                        >
+                                            {item.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
-                        {/* SCROLLABLE MIDDLE CONTENT (PREVENTS CLIPPING ON IPHONE SE / LANDSCAPE / KEYBOARD) */}
-                        <div className="w-full flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar flex flex-col items-center">
-                            {/* STATUS PILL BADGE */}
-                            <div className="my-1 shrink-0">
-                                {isError ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-medium shadow-[0_0_12px_rgba(244,63,94,0.3)]">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping" />
-                                        Voice Error
-                                    </span>
-                                ) : audioSuspended ? (
-                                    <button
-                                        type="button"
-                                        onClick={onStartListening}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-medium cursor-pointer"
-                                    >
-                                        <Mic className="w-3 h-3 text-amber-400 animate-pulse" />
-                                        Tap orb to activate microphone
-                                    </button>
-                                ) : isListening ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d8f95a]/20 text-[#d8f95a] border border-[#d8f95a]/30 text-xs font-medium shadow-[0_0_12px_rgba(216,249,90,0.4)]">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-[#d8f95a] animate-pulse" />
-                                        Listening to your voice...
-                                    </span>
-                                ) : isThinking ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#d8f95a]/20 text-[#d8f95a] border border-[#d8f95a]/30 text-xs font-medium shadow-[0_0_12px_rgba(216,249,90,0.35)]">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-[#d8f95a] animate-spin" />
-                                        Thinking with Juju...
-                                    </span>
-                                ) : isSpeaking ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eafc93]/20 text-[#eafc93] border border-[#eafc93]/30 text-xs font-medium shadow-[0_0_12px_rgba(234,252,147,0.35)]">
-                                        <Volume2 className="w-3 h-3 text-[#d8f95a] animate-pulse" />
-                                        Juju is speaking...
-                                    </span>
-                                ) : isMutedState ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] text-rose-300 text-xs font-medium border border-rose-500/30">
-                                        <MicOff className="w-3 h-3 text-rose-400" />
-                                        Microphone muted — tap orb
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] text-white/75 text-xs font-medium border border-white/10">
-                                        <Mic className="w-3 h-3 text-[#d8f95a]" />
-                                        Tap orb or speak command
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* ACTIVE MICROPHONE PICKER & LIVE SIGNAL METER */}
-                            {mode === 'live' && (availableMics.length > 0 || selectedMicLabel || micWarning) && !isCompactMobileKeyboard && (
-                                <div className="w-full flex flex-col items-center gap-1 mt-1 mb-1 z-10 shrink-0">
-                                    {availableMics.length > 0 && onSelectMic && (
-                                        <div className="inline-flex items-center gap-1.5 max-w-[92%] px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-white/80">
-                                            <span
-                                                className={`w-1.5 h-1.5 rounded-full shrink-0 transition-all ${
-                                                    micWarning
-                                                        ? 'bg-amber-400'
-                                                        : audioLevel > 0.08
-                                                        ? 'bg-[#d8f95a] shadow-[0_0_8px_#d8f95a]'
-                                                        : 'bg-emerald-400/70'
-                                                }`}
-                                            />
-                                            <select
-                                                value={selectedMicId || ''}
-                                                onChange={(e) => onSelectMic(e.target.value)}
-                                                aria-label="Select Microphone Input"
-                                                className="bg-transparent text-[16px] sm:text-[11px] leading-tight text-white/85 focus:outline-none truncate max-w-[210px] sm:max-w-[240px] cursor-pointer"
-                                            >
-                                                <option value="" className="bg-[#0b101b] text-white">
-                                                    Default ({selectedMicLabel || 'System Mic'})
-                                                </option>
-                                                {availableMics.map((m) => (
-                                                    <option key={m.deviceId} value={m.deviceId} className="bg-[#0b101b] text-white">
-                                                        {m.label}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                    )}
-                                    {micWarning && !isError && (
-                                        <p className="text-[11px] text-amber-300/95 bg-amber-500/10 border border-amber-500/25 rounded-xl px-2.5 py-1 max-w-[95%] text-center leading-snug">
-                                            {micWarning}
-                                        </p>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* MAIN CENTERPIECE: SIRI ORB (#D8F95A LIME SIGNATURE) */}
-                            <div className={`${isCompactMobileKeyboard ? 'my-1' : 'my-2'} shrink-0`}>
-                                <TrawbitOrb
-                                    state={state}
-                                    audioLevel={audioLevel}
-                                    size={isCompactMobileKeyboard ? 'medium' : 'expanded'}
-                                    onClick={handleOrbClick}
-                                    className="cursor-pointer hover:scale-[1.03] active:scale-[0.97] transition-transform drop-shadow-[0_0_32px_rgba(216,249,90,0.45)]"
-                                />
-                            </div>
-
-                            {/* MULTI-COLOR APPLE VOICE WAVEFORM IN #D8F95A */}
-                            {!isCompactMobileKeyboard && (
-                                <div className="w-full mt-1 flex justify-center shrink-0">
-                                    <TrawbitVoiceWaveform state={state} audioLevel={audioLevel} />
-                                </div>
-                            )}
-
-                            {/* REAL-TIME TRANSCRIPT & LIVE FEEDBACK CONTAINER */}
-                            <div className="w-full mt-2.5 min-h-[52px] max-h-[120px] sm:max-h-[150px] overflow-y-auto overscroll-contain flex flex-col items-center justify-start text-center px-1">
-                                {isError ? (
-                                    <div className="flex flex-col items-center gap-2 p-3 w-full rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-200 text-xs">
-                                        <div className="flex items-center gap-1.5 font-medium text-left">
-                                            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                                            <span>{micError || 'Microphone error. Please check permissions.'}</span>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={onStartListening}
-                                            className="px-3.5 py-1.5 min-h-[36px] rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
-                                        >
-                                            <RefreshCw className="w-3.5 h-3.5" />
-                                            Retry Mic
-                                        </button>
-                                    </div>
-                                ) : transcriptInput && transcriptInput.trim().length > 0 ? (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 4 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        className="w-full p-2.5 sm:p-3 rounded-2xl bg-white/[0.06] border border-white/10 text-white shadow-inner flex items-center justify-between gap-2"
-                                    >
-                                        <p className="text-sm font-medium text-[#eafc93] text-left italic break-words flex-1">
-                                            &ldquo;{transcriptInput}&rdquo;
-                                        </p>
-                                        <button
-                                            type="button"
-                                            onClick={() => onSubmitText(transcriptInput.trim())}
-                                            className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl bg-[#d8f95a] hover:bg-[#c9eb47] text-[#111317] font-bold transition-colors cursor-pointer shadow-[0_0_14px_rgba(216,249,90,0.6)]"
-                                            title="Send command"
-                                            aria-label="Send transcript"
-                                        >
-                                            <Send className="w-4 h-4" />
-                                        </button>
-                                    </motion.div>
-                                ) : isListening ? (
-                                    <p className="text-xs sm:text-[13px] text-white/75 font-normal py-2">
-                                        {sttLang === 'ml-IN'
-                                            ? 'മലയാളത്തിൽ സംസാരിക്കൂ... "വേക്ക് അപ്പ് കോൾ", അല്ലെങ്കിൽ ഒരു ടാസ്ക് പറയൂ'
-                                            : 'Speak naturally... e.g. "Show my pending tasks", "Log 30m", or "Wake up call"'}
-                                    </p>
-                                ) : isSpeaking ? (
-                                    <p className="text-xs sm:text-[13px] text-[#eafc93] font-medium leading-relaxed px-1 py-1 break-words">
-                                        {speakingText || latestResponse}
-                                    </p>
-                                ) : isThinking ? (
-                                    <p className="text-xs sm:text-[13px] text-[#d8f95a]/90 font-medium animate-pulse py-2">
-                                        Executing command in WorkOS...
-                                    </p>
-                                ) : latestResponse ? (
-                                    <p className="text-xs sm:text-[13px] text-white/90 font-normal leading-relaxed px-1 py-1 break-words">
-                                        {latestResponse}
-                                    </p>
-                                ) : (
-                                    <p className="text-xs text-white/55 font-normal py-2 px-2">
-                                        Say &ldquo;Wake Up&rdquo; or tap the microphone to manage tasks, create projects, or get reports.
-                                    </p>
-                                )}
-                            </div>
-
-                            {/* QUICK ACTION PROMPT CHIPS — HORIZONTAL SWIPEABLE STRIP ON MOBILE */}
-                            {!isListening && !isThinking && !showKeyboard && (
-                                <div className="w-full mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-center px-0.5 py-0.5 shrink-0">
-                                    {QUICK_SUGGESTIONS.map((item, idx) => {
-                                        const IconComp = item.icon;
-                                        return (
-                                            <button
-                                                key={idx}
-                                                type="button"
-                                                onClick={() => handleSuggestionClick(item.text)}
-                                                className="shrink-0 min-h-[34px] px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 hover:border-[#d8f95a]/50 text-[11px] font-medium text-white/80 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
-                                            >
-                                                <IconComp className="w-3 h-3 text-[#d8f95a] shrink-0" />
-                                                <span>{item.label}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-
-                            {/* DESTRUCTIVE ACTION CONFIRMATION BANNER */}
+                        {/* 3. BOTTOM SECTION: CONFIRMATION / KEYBOARD INPUT / FROSTED 3-BUTTON DOCK */}
+                        <div className="relative z-10 w-full flex flex-col items-center gap-3 shrink-0">
+                            {/* Destructive Action Confirmation */}
                             {pendingConfirmation && (
-                                <div className="mt-3 w-full p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex flex-col gap-2 animate-fade-in z-20 shrink-0">
+                                <div className="w-full p-3.5 rounded-3xl bg-white/[0.08] backdrop-blur-2xl border border-rose-500/35 flex flex-col gap-2 animate-fade-in">
                                     <div className="flex items-center gap-2 text-rose-300 text-xs font-semibold">
                                         <AlertCircle className="w-4 h-4 shrink-0" />
                                         <span>{pendingConfirmation.title || pendingConfirmation.action || 'Confirm Action'}</span>
@@ -515,52 +487,50 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
                                         <button
                                             type="button"
                                             onClick={onConfirmAction}
-                                            className="flex-1 min-h-[40px] py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer shadow-md"
+                                            className="flex-1 min-h-[40px] py-2 px-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors cursor-pointer"
                                         >
                                             Confirm
                                         </button>
                                         <button
                                             type="button"
                                             onClick={onCancelConfirmation}
-                                            className="flex-1 min-h-[40px] py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs transition-colors cursor-pointer"
+                                            className="flex-1 min-h-[40px] py-2 px-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white text-xs transition-colors cursor-pointer"
                                         >
                                             Cancel
                                         </button>
                                     </div>
                                 </div>
                             )}
-                        </div>
 
-                        {/* EXPANDABLE TEXT INPUT FOR TYPING COMMANDS (16px FONT ON MOBILE PREVENTS IPHONE AUTO-ZOOM) */}
-                        {showKeyboard && (
-                            <form onSubmit={handleTextSubmit} className="w-full mt-2.5 flex items-center gap-2 animate-fade-in shrink-0">
-                                <div className="relative flex-1">
-                                    <input
-                                        ref={textInputRef}
-                                        type="text"
-                                        enterKeyHint="send"
-                                        autoComplete="off"
-                                        value={textInput}
-                                        onChange={(e) => setTextInput(e.target.value)}
-                                        placeholder="Type a request to Juju..."
-                                        className="w-full min-h-[44px] px-4 py-2.5 pr-11 rounded-2xl bg-white/[0.08] border border-white/20 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/70 focus:bg-white/[0.12] transition-colors placeholder:text-white/45"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={!textInput.trim()}
-                                        aria-label="Send message"
-                                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-xl text-[#d8f95a] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                    >
-                                        <CornerDownLeft className="h-4 w-4" />
-                                    </button>
-                                </div>
-                            </form>
-                        )}
+                            {/* Expandable Text Input Bar (16px font on mobile prevents iOS Safari zoom) */}
+                            {showKeyboard && (
+                                <form onSubmit={handleTextSubmit} className="w-full flex items-center gap-2 animate-fade-in">
+                                    <div className="relative flex-1">
+                                        <input
+                                            ref={textInputRef}
+                                            type="text"
+                                            enterKeyHint="send"
+                                            autoComplete="off"
+                                            value={textInput}
+                                            onChange={(e) => setTextInput(e.target.value)}
+                                            placeholder="Ask Juju..."
+                                            className="w-full min-h-[46px] px-4 py-2.5 pr-12 rounded-full bg-white/[0.11] backdrop-blur-2xl border border-white/[0.16] text-white text-[16px] sm:text-sm focus:outline-none focus:border-[#a3e635]/70 transition-colors placeholder:text-white/40"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={!textInput.trim()}
+                                            aria-label="Send message"
+                                            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-full bg-white text-black disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer transition-opacity"
+                                        >
+                                            {textInput.trim() ? <Send className="h-4 w-4" /> : <CornerDownLeft className="h-4 w-4" />}
+                                        </button>
+                                    </div>
+                                </form>
+                            )}
 
-                        {/* BOTTOM SIRI ACTION DOCK */}
-                        <div className="w-full mt-3 grid grid-cols-3 items-center pt-2.5 border-t border-white/[0.08] shrink-0">
-                            {/* Left: Keyboard Toggle Button */}
-                            <div className="flex justify-start">
+                            {/* FROSTED PILL DOCK: [ Keyboard ]  [ ( Stop/Mic ) ]  [ Speaker/Mute ] */}
+                            <div className="inline-flex items-center justify-center gap-6 min-[380px]:gap-8 px-4 py-2.5 rounded-full bg-white/[0.11] siri-glass-panel border border-white/[0.12] shadow-[0_18px_48px_rgba(0,0,0,0.65)]">
+                                {/* Left: Keyboard Toggle */}
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -570,68 +540,56 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
                                             setTimeout(() => textInputRef.current?.focus(), 60);
                                         }
                                     }}
-                                    className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full border transition-all flex items-center justify-center cursor-pointer ${
+                                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
                                         showKeyboard
-                                            ? 'bg-white/20 border-white/40 text-white'
-                                            : 'bg-white/5 border-white/10 text-white/70 hover:text-white hover:bg-white/10'
+                                            ? 'bg-white/25 text-white'
+                                            : 'bg-white/[0.08] hover:bg-white/[0.16] text-white/80 hover:text-white'
                                     }`}
                                     title="Type command"
                                     aria-label="Toggle keyboard input"
                                 >
-                                    <Keyboard className="w-4 h-4" />
+                                    <Keyboard className="w-5 h-5 stroke-[1.7]" />
                                 </button>
-                            </div>
 
-                            {/* Center: Glowing Siri Mic Button (#D8F95A LIME SIGNATURE) */}
-                            <div className="flex justify-center">
+                                {/* Center: Solid White Siri Stop / Mic Circle */}
                                 <button
                                     type="button"
-                                    onClick={handleOrbClick}
-                                    className={`flex items-center justify-center h-14 w-14 sm:h-12 sm:w-12 rounded-full transition-all duration-300 cursor-pointer shadow-lg active:scale-95 ${
-                                        isListening
-                                            ? 'bg-[#d8f95a] hover:bg-[#c9eb47] text-[#111317] shadow-[0_0_28px_rgba(216,249,90,0.85)] scale-105'
-                                            : isSpeaking
-                                            ? 'bg-[#eafc93] hover:bg-[#d8f95a] text-[#111317] shadow-[0_0_24px_rgba(234,252,147,0.8)]'
-                                            : 'bg-gradient-to-tr from-[#d8f95a] via-[#c9eb47] to-[#a3e635] hover:opacity-95 text-[#111317] shadow-[0_0_28px_rgba(216,249,90,0.65)] hover:scale-105'
-                                    }`}
-                                    title={isListening ? 'Tap to finish speaking' : 'Tap to speak to Juju'}
-                                    aria-label={isListening ? 'Stop listening' : isSpeaking ? 'Stop speaking' : 'Microphone'}
+                                    onClick={handlePrimaryAction}
+                                    className="w-16 h-16 rounded-full bg-white hover:bg-white/95 active:scale-92 text-black flex items-center justify-center transition-transform cursor-pointer shadow-[0_0_28px_rgba(255,255,255,0.22)]"
+                                    title={isListening ? 'Stop listening' : isSpeaking ? 'Stop speaking' : 'Tap to speak'}
+                                    aria-label={isListening ? 'Stop listening' : isSpeaking ? 'Stop speaking' : 'Start listening'}
                                 >
                                     {isListening || isSpeaking ? (
-                                        <Square className="h-4 w-4 fill-current" />
+                                        <Square className="w-5 h-5 fill-black text-black rounded-[3px]" />
                                     ) : (
-                                        <Mic className="h-5 w-5 stroke-[2.2]" />
+                                        <Mic className="w-6 h-6 stroke-[2.1] text-black" />
                                     )}
                                 </button>
-                            </div>
 
-                            {/* Right: Stop Voice / Mute Toggle */}
-                            <div className="flex justify-end">
-                                {isSpeaking ? (
-                                    <button
-                                        type="button"
-                                        onClick={onStopSpeaking}
-                                        className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-300 transition-colors flex items-center justify-center cursor-pointer"
-                                        title="Stop voice speaking"
-                                        aria-label="Stop speaking"
-                                    >
-                                        <VolumeX className="w-4 h-4" />
-                                    </button>
-                                ) : (
-                                    <button
-                                        type="button"
-                                        onClick={onToggleMute}
-                                        className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full border transition-colors flex items-center justify-center cursor-pointer ${
-                                            isMutedState
-                                                ? 'bg-rose-500/20 border-rose-500/35 text-rose-300 hover:bg-rose-500/30'
-                                                : 'bg-white/5 border-white/10 text-white/70 hover:text-white hover:bg-white/10'
-                                        }`}
-                                        title={isMutedState ? 'Unmute microphone' : 'Mute microphone'}
-                                        aria-label={isMutedState ? 'Unmute microphone' : 'Mute microphone'}
-                                    >
-                                        {isMutedState ? <MicOff className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                                    </button>
-                                )}
+                                {/* Right: Speaker / Mute Control */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (isSpeaking) {
+                                            onStopSpeaking();
+                                        } else {
+                                            onToggleMute();
+                                        }
+                                    }}
+                                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-95 ${
+                                        isMutedState
+                                            ? 'bg-rose-500/25 text-rose-300 border border-rose-500/35'
+                                            : 'bg-white/[0.08] hover:bg-white/[0.16] text-white/80 hover:text-white'
+                                    }`}
+                                    title={isSpeaking ? 'Stop speaking' : isMutedState ? 'Unmute audio' : 'Mute audio'}
+                                    aria-label={isSpeaking ? 'Stop speaking' : isMutedState ? 'Unmute audio' : 'Mute audio'}
+                                >
+                                    {isMutedState ? (
+                                        <VolumeX className="w-5 h-5 stroke-[1.7]" />
+                                    ) : (
+                                        <Volume2 className="w-5 h-5 stroke-[1.7]" />
+                                    )}
+                                </button>
                             </div>
                         </div>
                     </motion.div>
