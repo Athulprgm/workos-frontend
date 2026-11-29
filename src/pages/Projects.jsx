@@ -1,0 +1,628 @@
+import { useCallback, useEffect, useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import {
+    FolderKanban,
+    Plus,
+    LayoutGrid,
+    List,
+    Search,
+    Calendar,
+    Clock,
+    CheckCircle2,
+    AlertCircle,
+    Archive,
+    RotateCcw,
+    Edit2,
+    Trash2,
+    ExternalLink,
+    Building2,
+    ArrowUpDown,
+} from 'lucide-react';
+import { Alert, Badge, Button, Card, EmptyState, Field, ProgressBar, Select, Spinner, SearchField, Textarea } from '../components/ui';
+import { useToast } from '../components/Toast';
+import { useConfirm } from '../components/ConfirmModal';
+import { api } from '../lib/api';
+import { useWorkspace } from '../lib/workspace';
+import { formatDate, humanise } from '../lib/format';
+
+const STATUSES = ['planning', 'in_progress', 'on_hold', 'completed', 'cancelled'];
+const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
+
+const STATUS_TONE = {
+    planning: 'soft',
+    in_progress: 'accent',
+    on_hold: 'neutral',
+    completed: 'neutral',
+    cancelled: 'neutral',
+    active: 'accent',
+    paused: 'soft',
+    archived: 'neutral',
+};
+
+const PRIORITY_TONE = {
+    urgent: 'accent',
+    high: 'soft',
+    medium: 'neutral',
+    low: 'neutral',
+};
+
+export default function Projects() {
+    const toast = useToast();
+    const confirm = useConfirm();
+    const { currentWorkspace, currentWorkspaceId, workspaces } = useWorkspace();
+    const [projects, setProjects] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [notice, setNotice] = useState(null);
+    const [listError, setListError] = useState(null);
+
+    // Filter & view mode states
+    const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
+    const [statusFilter, setStatusFilter] = useState('');
+    const [priorityFilter, setPriorityFilter] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [includeArchived, setIncludeArchived] = useState(false);
+    const [sortBy, setSortBy] = useState('-created_at');
+
+    // Create / Edit modal
+    const [showModal, setShowModal] = useState(false);
+    const [editingProject, setEditingProject] = useState(null);
+    const [form, setForm] = useState({
+        name: '',
+        description: '',
+        workspace_id: '',
+        status: 'in_progress',
+        priority: 'medium',
+        tech_stack: '',
+        start_date: '',
+        due_at: '',
+        notes: '',
+    });
+    const [saving, setSaving] = useState(false);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        setListError(null);
+
+        try {
+            const params = {
+                workspace_id: currentWorkspaceId,
+                status: statusFilter || undefined,
+                priority: priorityFilter || undefined,
+                q: searchQuery || undefined,
+                include_archived: includeArchived ? true : undefined,
+                sort: sortBy,
+                per_page: 50,
+            };
+
+            const { data } = await api.projects.list(params);
+            setProjects(data || []);
+        } catch (error) {
+            setListError(error.message);
+        } finally {
+            setLoading(false);
+        }
+    }, [currentWorkspaceId, statusFilter, priorityFilter, searchQuery, includeArchived, sortBy]);
+
+    useEffect(() => {
+        load();
+    }, [load]);
+
+    const openCreate = () => {
+        setEditingProject(null);
+        setForm({
+            name: '',
+            description: '',
+            workspace_id: currentWorkspace?.id !== 'all' ? currentWorkspace?.id : workspaces[0]?.id || '',
+            status: 'in_progress',
+            priority: 'medium',
+            tech_stack: 'React, Laravel',
+            start_date: new Date().toISOString().split('T')[0],
+            due_at: '',
+            notes: '',
+        });
+        setShowModal(true);
+    };
+
+    const openEdit = (p) => {
+        setEditingProject(p);
+        setForm({
+            name: p.name,
+            description: p.description || '',
+            workspace_id: p.workspace_id || currentWorkspace?.id || '',
+            status: p.status || 'in_progress',
+            priority: p.priority || 'medium',
+            tech_stack: Array.isArray(p.tech_stack) ? p.tech_stack.join(', ') : '',
+            start_date: p.start_date ? p.start_date.split('T')[0] : '',
+            due_at: p.due_at ? p.due_at.split('T')[0] : '',
+            notes: p.notes || '',
+        });
+        setShowModal(true);
+    };
+
+    const handleSave = async (e) => {
+        e.preventDefault();
+        if (!form.name.trim()) return;
+
+        setSaving(true);
+        setListError(null);
+
+        try {
+            const payload = {
+                name: form.name.trim(),
+                description: form.description.trim() || null,
+                workspace_id: form.workspace_id ? Number(form.workspace_id) : undefined,
+                status: form.status,
+                priority: form.priority,
+                tech_stack: form.tech_stack
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                start_date: form.start_date || null,
+                due_at: form.due_at || null,
+                notes: form.notes || null,
+            };
+
+            if (editingProject) {
+                await api.projects.update(editingProject.id, payload);
+                toast.success(`Project "${form.name}" updated.`);
+            } else {
+                await api.projects.create(payload);
+                toast.success(`Project "${form.name}" created.`);
+            }
+
+            setShowModal(false);
+            await load();
+        } catch (error) {
+            toast.error(error.message || 'Failed to save project.');
+            setListError(error.message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleArchiveToggle = async (p) => {
+        const isArchiving = !p.archived_at;
+        try {
+            await api.projects.update(p.id, {
+                archived_at: isArchiving ? new Date().toISOString() : null,
+            });
+            toast.info(isArchiving ? `Archived "${p.name}".` : `Restored "${p.name}".`);
+            await load();
+        } catch (err) {
+            toast.error(err.message || 'Failed to update project status.');
+            setListError(err.message);
+        }
+    };
+
+    const remove = async (p) => {
+        const ok = await confirm({
+            title: 'Delete Project',
+            message: `Are you sure you want to delete "${p.name}" and all associated tasks? This cannot be undone.`,
+            confirmText: 'Delete Project',
+            tone: 'danger',
+        });
+        if (!ok) return;
+
+        try {
+            await api.projects.remove(p.id);
+            toast.success(`Deleted project "${p.name}".`);
+            await load();
+        } catch (err) {
+            toast.error(err.message || 'Failed to delete project.');
+            setListError(err.message);
+        }
+    };
+
+    return (
+        <div className="flex flex-col gap-6 animate-fade-in">
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-line/60">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <FolderKanban className="h-5 w-5 text-accent" />
+                        <h1 className="text-xl font-bold tracking-tight text-ink-bright">
+                            Projects Portfolio
+                        </h1>
+                    </div>
+                    <p className="mt-1 text-xs text-muted">
+                        Active repositories, sprint deliverables, and milestone telemetry for {currentWorkspace?.name || 'All Companies'}.
+                    </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    {/* View Switcher */}
+                    <div className="flex items-center border border-line rounded-lg p-0.5 bg-panel">
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('grid')}
+                            className={`p-1.5 rounded cursor-pointer ${
+                                viewMode === 'grid' ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                            }`}
+                            title="Grid View"
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setViewMode('table')}
+                            className={`p-1.5 rounded cursor-pointer ${
+                                viewMode === 'table' ? 'bg-surface text-ink shadow-xs' : 'text-muted hover:text-ink'
+                            }`}
+                            title="Table View"
+                        >
+                            <List className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+
+                    <Button onClick={openCreate} className="text-xs">
+                        <Plus className="h-3.5 w-3.5 mr-1" /> New Project
+                    </Button>
+                </div>
+            </div>
+
+            {notice && <Alert tone="success">{notice}</Alert>}
+            {listError && <Alert tone="error">{listError}</Alert>}
+
+            {/* Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-panel p-3 shadow-xs">
+                <div className="flex-1 min-w-[240px]">
+                    <SearchField
+                        placeholder="Search projects by name, description, tech stack..."
+                        value={searchQuery}
+                        onChange={(val) => setSearchQuery(val)}
+                        onClear={() => setSearchQuery('')}
+                    />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="text-xs font-mono"
+                    >
+                        <option value="">All Statuses</option>
+                        {STATUSES.map((s) => (
+                            <option key={s} value={s}>
+                                {humanise(s)}
+                            </option>
+                        ))}
+                    </Select>
+
+                    <Select
+                        value={priorityFilter}
+                        onChange={(e) => setPriorityFilter(e.target.value)}
+                        className="text-xs font-mono"
+                    >
+                        <option value="">All Priorities</option>
+                        {PRIORITIES.map((p) => (
+                            <option key={p} value={p}>
+                                {humanise(p)}
+                            </option>
+                        ))}
+                    </Select>
+
+                    <Select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                        className="text-xs font-mono"
+                    >
+                        <option value="-created_at">Newest First</option>
+                        <option value="name">Name (A-Z)</option>
+                        <option value="due_at">Upcoming Deadline</option>
+                    </Select>
+
+                    <label className="flex items-center gap-1.5 text-xs text-muted cursor-pointer font-mono px-1">
+                        <input
+                            type="checkbox"
+                            checked={includeArchived}
+                            onChange={(e) => setIncludeArchived(e.target.checked)}
+                            className="rounded border-line"
+                        />
+                        <span>Archived</span>
+                    </label>
+                </div>
+            </div>
+
+            {/* Projects List / Grid */}
+            {loading ? (
+                <div className="flex justify-center py-20">
+                    <Spinner label="Loading projects" className="h-6 w-6 text-accent" />
+                </div>
+            ) : projects.length === 0 ? (
+                <EmptyState
+                    title="No projects found"
+                    description="Get started by creating your first software project, or tell Juju: 'Create a project called E-commerce Platform'."
+                >
+                    <Button onClick={openCreate} size="sm" className="mt-3">
+                        <Plus className="h-3.5 w-3.5 mr-1" /> Create Project
+                    </Button>
+                </EmptyState>
+            ) : viewMode === 'grid' ? (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {projects.map((p) => {
+                        const progress = p.progress || 0;
+
+                        return (
+                            <div
+                                key={p.id}
+                                className="group relative flex flex-col justify-between rounded-xl border border-line bg-panel p-5 transition-all hover:border-line-strong hover:shadow-md"
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Badge tone={STATUS_TONE[p.status] || 'neutral'} className="text-[10px] uppercase font-mono">
+                                            {humanise(p.status)}
+                                        </Badge>
+                                        <Badge tone={PRIORITY_TONE[p.priority] || 'neutral'} className="text-[10px] uppercase font-mono">
+                                            {humanise(p.priority || 'medium')}
+                                        </Badge>
+                                    </div>
+
+                                    <h2 className="mt-3 text-base font-bold text-ink-bright group-hover:text-accent transition-colors">
+                                        {p.name}
+                                    </h2>
+
+                                    {p.description && (
+                                        <p className="mt-1 text-xs text-muted line-clamp-2 leading-relaxed font-sans">
+                                            {p.description}
+                                        </p>
+                                    )}
+
+                                    {/* Tech Stack Chips */}
+                                    {p.tech_stack?.length > 0 && (
+                                        <div className="mt-3 flex flex-wrap gap-1">
+                                            {p.tech_stack.map((t) => (
+                                                <span key={t} className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-mono text-muted border border-line">
+                                                    {t}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Progress Bar calculated from actual tasks */}
+                                    <div className="mt-4 border-t border-line/60 pt-3">
+                                        <div className="flex items-center justify-between text-[11px] font-mono mb-1.5">
+                                            <span className="text-muted">Progress ({p.completed_tasks_count || 0}/{p.tasks_count || 0} tasks)</span>
+                                            <span className="font-bold text-accent">{progress}%</span>
+                                        </div>
+                                        <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden border border-line">
+                                            <div
+                                                className="h-full bg-gradient-to-r from-indigo-500 to-teal-400 transition-all duration-500"
+                                                style={{ width: `${progress}%` }}
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Due date info */}
+                                    {p.due_at && (
+                                        <div className="mt-3 flex items-center gap-1.5 text-[11px] text-muted font-mono">
+                                            <Calendar className="h-3 w-3 text-muted" />
+                                            <span>Deadline: {formatDate(p.due_at)}</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="mt-5 flex items-center justify-between gap-2 border-t border-line/60 pt-3">
+                                    <Link to={`/tasks?project_id=${p.id}`} className="text-xs font-mono font-bold text-accent hover:underline flex items-center gap-1">
+                                        View Tasks ({p.tasks_count || 0}) <ExternalLink className="h-3 w-3" />
+                                    </Link>
+
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => openEdit(p)}
+                                            className="p-1.5 text-muted hover:text-ink rounded cursor-pointer"
+                                            title="Edit Project"
+                                        >
+                                            <Edit2 className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleArchiveToggle(p)}
+                                            className="p-1.5 text-muted hover:text-ink rounded cursor-pointer"
+                                            title={p.archived_at ? 'Restore' : 'Archive'}
+                                        >
+                                            {p.archived_at ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => remove(p)}
+                                            className="p-1.5 text-muted hover:text-danger rounded cursor-pointer"
+                                            title="Delete Project"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                /* Table View */
+                <div className="overflow-x-auto rounded-xl border border-line bg-panel">
+                    <table className="w-full text-left text-xs font-mono">
+                        <thead className="border-b border-line bg-surface/50 text-[10px] uppercase text-muted">
+                            <tr>
+                                <th className="px-4 py-3">Project Name</th>
+                                <th className="px-4 py-3">Status</th>
+                                <th className="px-4 py-3">Priority</th>
+                                <th className="px-4 py-3">Progress</th>
+                                <th className="px-4 py-3">Deadline</th>
+                                <th className="px-4 py-3 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-line/40">
+                            {projects.map((p) => (
+                                <tr key={p.id} className="hover:bg-surface-subtle transition-colors">
+                                    <td className="px-4 py-3">
+                                        <p className="font-bold text-ink-bright">{p.name}</p>
+                                        <p className="text-[11px] text-muted truncate max-w-xs">{p.description || 'No description'}</p>
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        <Badge tone={STATUS_TONE[p.status] || 'neutral'} className="text-[10px] uppercase">
+                                            {humanise(p.status)}
+                                        </Badge>
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        <Badge tone={PRIORITY_TONE[p.priority] || 'neutral'} className="text-[10px] uppercase">
+                                            {humanise(p.priority || 'medium')}
+                                        </Badge>
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-1.5 w-24 rounded-full bg-surface overflow-hidden border border-line">
+                                                <div className="h-full bg-accent" style={{ width: `${p.progress || 0}%` }} />
+                                            </div>
+                                            <span>{p.progress || 0}%</span>
+                                        </div>
+                                    </td>
+                                    <td className="px-4 py-3 text-muted">
+                                        {p.due_at ? formatDate(p.due_at) : '—'}
+                                    </td>
+                                    <td className="px-4 py-3 text-right">
+                                        <div className="flex items-center justify-end gap-1">
+                                            <Link to={`/tasks?project_id=${p.id}`} className="p-1 text-muted hover:text-accent">
+                                                <ExternalLink className="h-3.5 w-3.5" />
+                                            </Link>
+                                            <button onClick={() => openEdit(p)} className="p-1 text-muted hover:text-ink cursor-pointer">
+                                                <Edit2 className="h-3.5 w-3.5" />
+                                            </button>
+                                            <button onClick={() => remove(p)} className="p-1 text-muted hover:text-danger cursor-pointer">
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
+            {/* Modal for Project Create / Edit */}
+            {showModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
+                    <div className="w-full max-w-lg rounded-xl border border-line bg-panel p-6 shadow-2xl">
+                        <h2 className="text-base font-bold text-ink-bright">
+                            {editingProject ? `Edit "${editingProject.name}"` : 'Create Software Project'}
+                        </h2>
+                        <p className="mt-1 text-xs text-muted">
+                            Define project scope, company workspace, technology stack, and milestones.
+                        </p>
+
+                        <form onSubmit={handleSave} className="mt-4 space-y-3.5">
+                            <Field label="Project Name">
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="e.g. Banking Software, E-commerce API"
+                                    value={form.name}
+                                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                                    className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+                                />
+                            </Field>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <Field label="Workspace / Company">
+                                    <Select
+                                        value={form.workspace_id}
+                                        onChange={(e) => setForm({ ...form, workspace_id: e.target.value })}
+                                        className="text-xs"
+                                    >
+                                        {workspaces.map((w) => (
+                                            <option key={w.id} value={w.id}>
+                                                {w.name} ({w.company_type?.replace('_', ' ')})
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+
+                                <Field label="Project Status">
+                                    <Select
+                                        value={form.status}
+                                        onChange={(e) => setForm({ ...form, status: e.target.value })}
+                                        className="text-xs"
+                                    >
+                                        {STATUSES.map((s) => (
+                                            <option key={s} value={s}>
+                                                {humanise(s)}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <Field label="Priority">
+                                    <Select
+                                        value={form.priority}
+                                        onChange={(e) => setForm({ ...form, priority: e.target.value })}
+                                        className="text-xs"
+                                    >
+                                        {PRIORITIES.map((p) => (
+                                            <option key={p} value={p}>
+                                                {humanise(p)}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+
+                                <Field label="Tech Stack (Comma-separated)">
+                                    <input
+                                        type="text"
+                                        placeholder="Laravel, React, PostgreSQL"
+                                        value={form.tech_stack}
+                                        onChange={(e) => setForm({ ...form, tech_stack: e.target.value })}
+                                        className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                                    />
+                                </Field>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <Field label="Start Date">
+                                    <input
+                                        type="date"
+                                        value={form.start_date}
+                                        onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                                        className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                                    />
+                                </Field>
+
+                                <Field label="Target Deadline">
+                                    <input
+                                        type="date"
+                                        value={form.due_at}
+                                        onChange={(e) => setForm({ ...form, due_at: e.target.value })}
+                                        className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                                    />
+                                </Field>
+                            </div>
+
+                            <Textarea
+                                label="Description"
+                                rows={3}
+                                placeholder="High-level architecture, business goals, and deliverables..."
+                                value={form.description}
+                                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                            />
+
+                            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-4">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => setShowModal(false)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="submit" size="sm" loading={saving}>
+                                    {editingProject ? 'Save Changes' : 'Create Project'}
+                                </Button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

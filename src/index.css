@@ -1,0 +1,487 @@
+@import 'tailwindcss';
+
+@source './**/*.{js,jsx,ts,tsx}';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * WorkOS — OxeliaMetrix / DoDo bento
+ * Sage stone canvas, lime hero tiles, white squircles, pill controls.
+ */
+
+:root, [data-theme="dodo-light"], .light {
+    color-scheme: light;
+    --surface: #edf0eb;
+    --surface-subtle: #e2e6de;
+    --panel: #ffffff;
+    --panel-hover: #f7f9f5;
+    --panel-active: #ecefe8;
+    --line: rgba(17, 19, 23, 0.08);
+    --line-strong: rgba(17, 19, 23, 0.16);
+
+    --ink: #242831;
+    --ink-bright: #111317;
+    --muted: #646a75;
+    --muted-dim: #8e95a2;
+
+    --accent: #d8f95a;
+    --accent-hover: #c9eb47;
+    --accent-soft: #eafc93;
+    --accent-purple: #7c5cfc;
+    --accent-amber: #ffb422;
+    --accent-olive: #34d399;
+    --accent-blue: #5b8cff;
+
+    --danger: #ef4444;
+    --success: #22c55e;
+    --warning: #f59e0b;
+
+    --card-shadow: 0 14px 34px -14px rgba(28, 32, 28, 0.14), 0 2px 6px -1px rgba(28, 32, 28, 0.05);
+    --shadow: var(--card-shadow);
+    --shadow-sm: 0 6px 18px -8px rgba(28, 32, 28, 0.12);
+}
+
+[data-theme="dodo-dark"], [data-theme="linear-dark"], .dark {
+    color-scheme: dark;
+    --surface: #0c0e13;
+    --surface-subtle: #141720;
+    --panel: #161922;
+    --panel-hover: #1e222e;
+    --panel-active: #252b3a;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.16);
+
+    --ink: #e2e5ee;
+    --ink-bright: #ffffff;
+    --muted: #9096a6;
+    --muted-dim: #565c6e;
+
+    --accent: #d8f95a;
+    --accent-hover: #c9eb47;
+    --accent-soft: #eafc93;
+    --accent-purple: #9d85fc;
+    --accent-amber: #fbbf24;
+    --accent-olive: #34d399;
+    --accent-blue: #7aa2ff;
+
+    --danger: #ef4444;
+    --success: #22c55e;
+    --warning: #fbbf24;
+
+    --card-shadow: 0 18px 45px -14px rgba(0, 0, 0, 0.65), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+    --shadow: var(--card-shadow);
+    --shadow-sm: 0 8px 20px -10px rgba(0, 0, 0, 0.4);
+}
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    --font-mono: 'Inter', 'SF Mono', Menlo, Consolas, monospace;
+
+    --color-surface: var(--surface);
+    --color-surface-subtle: var(--surface-subtle);
+    --color-panel: var(--panel);
+    --color-panel-hover: var(--panel-hover);
+    --color-panel-active: var(--panel-active);
+    --color-line: var(--line);
+    --color-line-strong: var(--line-strong);
+
+    --color-ink: var(--ink);
+    --color-ink-bright: var(--ink-bright);
+    --color-muted: var(--muted);
+    --color-muted-dim: var(--muted-dim);
+
+    --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
+    --color-accent-soft: var(--accent-soft);
+    --color-accent-purple: var(--accent-purple);
+    --color-accent-amber: var(--accent-amber);
+    --color-accent-olive: var(--accent-olive);
+    --color-accent-blue: var(--accent-blue);
+
+    --color-danger: var(--danger);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+}
+
+.font-display {
+    font-family: var(--font-display);
+}
+
+html, body, .bg-ambient-surface, .bg-tech-mesh, .bg-swiss-grid {
+    background-color: var(--surface);
+    background-image:
+        radial-gradient(circle 320px at 8% 12%, rgba(216, 249, 90, 0.14) 0%, transparent 70%),
+        radial-gradient(circle 420px at 92% 88%, rgba(124, 92, 252, 0.08) 0%, transparent 70%);
+    background-attachment: fixed;
+}
+
+@supports (-webkit-touch-callout: none) {
+    /* iOS WebKit: avoid fixed attachment repainting glitches on mobile viewport */
+    html, body {
+        background-attachment: scroll;
+    }
+}
+
+.island-card, .brutal-card {
+    background-color: var(--panel);
+    border-radius: 2rem;
+    box-shadow: var(--card-shadow);
+    border: 1px solid var(--line);
+}
+
+.card-carbon, .glass-card, .tile {
+    background-color: var(--panel);
+    border-radius: 1.75rem;
+    border: 1px solid var(--line);
+    box-shadow: var(--card-shadow);
+}
+
+.bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 1.1rem;
+}
+
+.lime-island {
+    background: #d8f95a;
+    color: #111317;
+    border-radius: 2.25rem;
+}
+
+/* High-contrast text accent for light mode */
+:root:not(.dark) .text-accent,
+[data-theme="dodo-light"] .text-accent,
+.light .text-accent {
+    color: #435e02;
+}
+
+:root:not(.dark) .text-accent-soft,
+[data-theme="dodo-light"] .text-accent-soft,
+.light .text-accent-soft {
+    color: #557503;
+}
+
+:root:not(.dark) .hover\:text-accent:hover,
+[data-theme="dodo-light"] .hover\:text-accent:hover,
+.light .hover\:text-accent:hover {
+    color: #435e02;
+}
+
+:root:not(.dark) .group:hover .group-hover\:text-accent,
+[data-theme="dodo-light"] .group:hover .group-hover\:text-accent,
+.light .group:hover .group-hover\:text-accent {
+    color: #435e02;
+}
+
+/* Ensure any element with bg-accent never has unreadable white text */
+.bg-accent.text-white,
+[class*="bg-accent"][class*="text-white"] {
+    color: #111317 !important;
+}
+
+.notch-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.notch-hero .notch-body {
+    background: #d8f95a;
+    color: #111317;
+    border-radius: 2.25rem;
+    padding: 1.5rem;
+}
+
+.kicker {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.btn-lime {
+    background-color: #d8f95a;
+    color: #111317;
+    font-weight: 700;
+    border-radius: 9999px;
+    padding: 0.5rem 1.25rem;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-lime:hover {
+    background-color: #c9eb47;
+    transform: translateY(-1px);
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 9999px;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Juju Siri-Style AI Assistant Styles */
+@keyframes jujuScaleUp {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(14px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.animate-scale-up {
+    animation: jujuScaleUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes jujuOrbBreathing {
+    0%, 100% {
+        transform: scale(0.96);
+        filter: drop-shadow(0 0 16px rgba(99, 102, 241, 0.25));
+    }
+    50% {
+        transform: scale(1.02);
+        filter: drop-shadow(0 0 28px rgba(34, 211, 238, 0.45));
+    }
+}
+
+.animate-juju-breathe {
+    animation: jujuOrbBreathing 4.5s ease-in-out infinite;
+}
+
+/* Apple iPhone Dynamic Island & Siri iOS 18 Keyframes */
+@keyframes dynamicIslandPulse {
+    0%, 100% {
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+    50% {
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.9), 0 0 20px rgba(0, 240, 255, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.2);
+    }
+}
+
+.dynamic-island-listening {
+    animation: dynamicIslandPulse 2.4s ease-in-out infinite;
+}
+
+/* iOS 18 Apple Intelligence Chromatic Perimeter Glow */
+@keyframes appleIntelligencePerimeter {
+    0% {
+        background-position: 0% 50%;
+        filter: drop-shadow(0 0 16px rgba(216, 249, 90, 0.45));
+    }
+    50% {
+        background-position: 100% 50%;
+        filter: drop-shadow(0 0 24px rgba(234, 252, 147, 0.6));
+    }
+    100% {
+        background-position: 0% 50%;
+        filter: drop-shadow(0 0 16px rgba(216, 249, 90, 0.45));
+    }
+}
+
+@keyframes siriFluidSpin {
+    0% { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(180deg) scale(1.05); }
+    100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes siriCounterSpin {
+    0% { transform: rotate(360deg) scale(1.03); }
+    50% { transform: rotate(180deg) scale(0.97); }
+    100% { transform: rotate(0deg) scale(1.03); }
+}
+
+@keyframes siriGlint {
+    0%, 100% { opacity: 0.3; transform: translateX(-100%); }
+    50% { opacity: 0.8; transform: translateX(100%); }
+}
+
+@keyframes dynamicPillFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-3px); }
+}
+
+.apple-intelligence-border-glow {
+    background: linear-gradient(
+        135deg,
+        rgba(216, 249, 90, 0.85),
+        rgba(163, 230, 53, 0.85),
+        rgba(52, 211, 153, 0.8),
+        rgba(234, 252, 147, 0.9),
+        rgba(216, 249, 90, 0.85)
+    );
+    background-size: 300% 300%;
+    animation: appleIntelligencePerimeter 6s ease-in-out infinite;
+}
+
+.apple-pill-float {
+    animation: dynamicPillFloat 4s ease-in-out infinite;
+}
+
+/* ============================================================== */
+/* JUJU LIVING INTELLIGENCE — DESIGN SYSTEM TOKENS & ANIMATIONS   */
+/* ============================================================== */
+
+:root {
+    --juju-bg: #030712;
+    --juju-surface: #0F172A;
+    --juju-primary: #6366F1;
+    --juju-cyan: #67E8F9;
+    --juju-violet: #A78BFA;
+    --juju-accent: #2DD4BF;
+    --juju-text: #F8FAFC;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+}
+
+/* Touch & Mobile Ergonomics */
+button, a, [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Safe area padding utilities */
+.pt-safe {
+    padding-top: max(0.75rem, env(safe-area-inset-top, 0.75rem));
+}
+
+.pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
+}
+
+.pl-safe {
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0.75rem));
+}
+
+.pr-safe {
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0.75rem));
+}
+
+@keyframes jujuAmbientFlow {
+    0%, 100% {
+        opacity: 0.35;
+        transform: scale(0.98);
+    }
+    50% {
+        opacity: 0.65;
+        transform: scale(1.02);
+    }
+}
+
+.animate-juju-ambient {
+    animation: jujuAmbientFlow 4s ease-in-out infinite;
+}
+
+@keyframes jujuRippleExpand {
+    0% {
+        transform: scale(0.85);
+        opacity: 0.9;
+    }
+    100% {
+        transform: scale(1.6);
+        opacity: 0;
+    }
+}
+
+.animate-juju-ripple {
+    animation: jujuRippleExpand 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes siriRainbowConic {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+.animate-siri-rainbow {
+    animation: siriRainbowConic 6s linear infinite;
+}
+
+@keyframes siriBarDance {
+    0%, 100% {
+        transform: scaleY(0.25);
+    }
+    50% {
+        transform: scaleY(1.0);
+    }
+}
+
+.animate-siri-bar-1 { animation: siriBarDance 0.75s ease-in-out infinite; }
+.animate-siri-bar-2 { animation: siriBarDance 0.6s ease-in-out infinite 0.12s; }
+.animate-siri-bar-3 { animation: siriBarDance 0.85s ease-in-out infinite 0.24s; }
+.animate-siri-bar-4 { animation: siriBarDance 0.7s ease-in-out infinite 0.08s; }
+.animate-siri-bar-5 { animation: siriBarDance 0.8s ease-in-out infinite 0.18s; }
+
+@keyframes slideInRight {
+    from {
+        transform: translateX(110%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+.animate-slide-in-right {
+    animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes scaleIn {
+    from {
+        transform: scale(0.92);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.animate-scale-in {
+    animation: scaleIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-scale-up,
+    .animate-juju-breathe,
+    .animate-fade-in,
+    .animate-juju-ambient,
+    .animate-juju-ripple,
+    .animate-siri-rainbow,
+    .animate-siri-bar-1,
+    .animate-siri-bar-2,
+    .animate-siri-bar-3,
+    .animate-siri-bar-4,
+    .animate-siri-bar-5 {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
