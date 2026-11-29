@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "cmd /c \"set RAYON_NUM_THREADS=1&& vite\"",
-    "build": "cmd /c \"set RAYON_NUM_THREADS=1&& vite build\"",
+    "dev": "vite",
+    "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
