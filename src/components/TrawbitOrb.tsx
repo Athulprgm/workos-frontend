@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, MicOff, Square, RotateCcw } from 'lucide-react';
 import { VoiceState, TrawbitOrbProps } from '../types/voice';
@@ -29,6 +29,9 @@ export const TrawbitOrb: React.FC<ExtendedTrawbitOrbProps> = ({
     showCenterIcon = false,
     interactive = false,
 }) => {
+    const rawId = useId();
+    const uid = rawId.replace(/:/g, '');
+
     // Dimension classes based on variant
     const dimensionClasses = useMemo(() => {
         switch (size) {
@@ -36,9 +39,11 @@ export const TrawbitOrb: React.FC<ExtendedTrawbitOrbProps> = ({
                 return 'w-9 h-9';
             case 'compact':
                 return 'w-14 h-14 sm:w-16 sm:h-16';
+            case 'medium':
+                return 'w-24 h-24 min-[390px]:w-28 min-[390px]:h-28 sm:w-32 sm:h-32';
             case 'expanded':
             default:
-                return 'w-44 h-44 sm:w-48 sm:h-48 md:w-52 md:h-52';
+                return 'w-32 h-32 min-[390px]:w-36 min-[390px]:h-36 sm:w-44 sm:h-44 md:w-48 md:h-48';
         }
     }, [size]);
 

@@ -363,6 +363,30 @@ button, a, [role="button"] {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* iOS Siri / Apple Intelligence Perimeter Edge Glow */
+@keyframes siriEdgeBreathe {
+    0%, 100% {
+        opacity: 0.72;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+.siri-edge-glow {
+    box-shadow:
+        inset 0 0 24px rgba(216, 249, 90, 0.55),
+        inset 0 0 64px rgba(163, 230, 53, 0.32),
+        inset 0 0 110px rgba(52, 211, 153, 0.18);
+    animation: siriEdgeBreathe 2.8s ease-in-out infinite;
+    will-change: opacity;
+}
+
+.siri-glass-panel {
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+}
+
 /* Safe area padding utilities */
 .pt-safe {
     padding-top: max(0.75rem, env(safe-area-inset-top, 0.75rem));

@@ -17,7 +17,7 @@ export interface VoiceConfirmation {
 export interface TrawbitOrbProps {
     state: VoiceState;
     audioLevel?: number; // 0.0 to 1.0 real-time amplitude
-    size?: 'mini' | 'compact' | 'expanded';
+    size?: 'mini' | 'compact' | 'medium' | 'expanded';
     className?: string;
     onClick?: (e?: React.MouseEvent) => void;
 }
@@ -64,4 +64,5 @@ export interface TrawbitVoicePanelProps {
     onToggleLang?: () => void;
     wakeWordListening?: boolean;
     onToggleWakeWord?: () => void;
+    onOpenSettings?: () => void;
 }

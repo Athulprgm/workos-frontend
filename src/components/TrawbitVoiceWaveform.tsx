@@ -71,7 +71,7 @@ export const TrawbitVoiceWaveform: React.FC<TrawbitWaveformProps> = ({
 
     return (
         <div
-            className={`flex items-center justify-center gap-[3px] sm:gap-[4px] h-12 px-2 select-none ${className}`}
+            className={`flex items-center justify-center gap-[2px] min-[380px]:gap-[3px] sm:gap-[4px] h-10 sm:h-12 px-2 max-w-full overflow-hidden select-none ${className}`}
             aria-label="Apple Voice Waveform"
         >
             {bars.map((bar) => {
@@ -116,7 +116,7 @@ export const TrawbitVoiceWaveform: React.FC<TrawbitWaveformProps> = ({
                                       damping: 24,
                                   }
                         }
-                        className={`w-[2.5px] rounded-full transition-colors duration-300 ${
+                        className={`w-[2px] min-[380px]:w-[2.5px] rounded-full transition-colors duration-300 shrink-0 ${
                             isMuted
                                 ? 'bg-slate-500'
                                 : state === 'ERROR'
