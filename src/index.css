@@ -503,7 +503,8 @@ button, a, [role="button"] {
     .animate-siri-bar-2,
     .animate-siri-bar-3,
     .animate-siri-bar-4,
-    .animate-siri-bar-5 {
+    .animate-siri-bar-5,
+    .siri-edge-glow {
         animation: none !important;
         transition: none !important;
     }

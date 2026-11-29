@@ -241,36 +241,36 @@ export const TrawbitOrb: React.FC<ExtendedTrawbitOrbProps> = ({
                         xmlns="http://www.w3.org/2000/svg"
                     >
                         <defs>
-                            <linearGradient id={`siriWaveLime1_${size}`} x1="0%" y1="100%" x2="100%" y2="0%">
+                            <linearGradient id={`siriWaveLime1_${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
                                 <stop offset="0%" stopColor="#4ADE80" stopOpacity="0.85" />
                                 <stop offset="30%" stopColor="#A3E635" stopOpacity="0.9" />
                                 <stop offset="70%" stopColor="#D8F95A" stopOpacity="0.95" />
                                 <stop offset="100%" stopColor="#FFFFFF" stopOpacity="1" />
                             </linearGradient>
-                            <linearGradient id={`siriWaveLime2_${size}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                            <linearGradient id={`siriWaveLime2_${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
                                 <stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.8" />
                                 <stop offset="45%" stopColor="#D8F95A" stopOpacity="0.85" />
                                 <stop offset="85%" stopColor="#A3E635" stopOpacity="0.9" />
                                 <stop offset="100%" stopColor="#FEF08A" stopOpacity="0.75" />
                             </linearGradient>
-                            <filter id={`siriWaveBlur_${size}`} x="-15%" y="-15%" width="130%" height="130%">
-                                <feGaussianBlur stdDeviation={isCompact ? '2' : '4'} />
+                            <filter id={`siriWaveBlur_${uid}`} x="-15%" y="-15%" width="130%" height="130%">
+                                <feGaussianBlur stdDeviation={isCompact ? '2' : '3.5'} />
                             </filter>
                         </defs>
 
                         {/* Lower secondary harmonic wave (Mint / Lime / Chartreuse) */}
                         <path
                             d="M -10 135 C 35 95, 75 165, 135 142 C 175 125, 192 148, 210 162 L 210 210 L -10 210 Z"
-                            fill={`url(#siriWaveLime2_${size})`}
-                            filter={`url(#siriWaveBlur_${size})`}
+                            fill={`url(#siriWaveLime2_${uid})`}
+                            filter={`url(#siriWaveBlur_${uid})`}
                             opacity={isMuted ? '0.2' : isError ? '0.4' : '0.8'}
                         />
 
                         {/* Primary fluid chromatic wave (#D8F95A Electric Lime) */}
                         <path
                             d="M -10 112 C 40 85, 72 145, 128 122 C 168 105, 186 128, 210 138 L 210 210 L -10 210 Z"
-                            fill={`url(#siriWaveLime1_${size})`}
-                            filter={`url(#siriWaveBlur_${size})`}
+                            fill={`url(#siriWaveLime1_${uid})`}
+                            filter={`url(#siriWaveBlur_${uid})`}
                             opacity={isMuted ? '0.25' : isError ? '0.5' : '0.94'}
                         />
 
@@ -281,7 +281,7 @@ export const TrawbitOrb: React.FC<ExtendedTrawbitOrbProps> = ({
                             strokeWidth={isCompact ? '1.5' : '2.4'}
                             fill="none"
                             opacity={isMuted ? '0.1' : '0.9'}
-                            filter={`url(#siriWaveBlur_${size})`}
+                            filter={`url(#siriWaveBlur_${uid})`}
                         />
                     </svg>
                 </motion.div>
