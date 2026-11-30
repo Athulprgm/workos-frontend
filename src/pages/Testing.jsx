@@ -1,3 +1,4 @@
+import { testAccounts } from '../lib/testAccounts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Bug,
@@ -745,7 +746,8 @@ export default function Testing() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                    {!isTester && (
+                    <Button variant="secondary" onClick={() => setTab(tab === 'notes' ? 'bugs' : 'notes')}>{tab === 'notes' ? 'Bug register' : 'Tester notes'}</Button>
+                    {!isTester && tab !== 'notes' && (
                         <Button variant="secondary" onClick={() => setTab(tab === 'bugs' ? 'testers' : 'bugs')} className="text-xs">
                             {tab === 'bugs' ? <Users className="h-3.5 w-3.5" /> : <Bug className="h-3.5 w-3.5" />}
                             {tab === 'bugs' ? 'Tester access' : 'Bugs'}
@@ -785,9 +787,13 @@ export default function Testing() {
                 </Alert>
             )}
 
-            {tab === 'bugs' && (
+            {tab === 'notes' && (
                 <>
-                    {isTester && selectedProject && (
+                    <Select label="Project" id="notes-project" value={selectedProject?.id ?? ''} onChange={event => setProjectId(event.target.value)}>
+                        {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                    </Select>
+                    {!projectsLoading && !selectedProject && <p>No projects available.</p>}
+                    {selectedProject && (
                         <Card title="Project tester handoff" description={`Access details and instructions for ${selectedProject.name}.`}>
                             <div className="grid gap-3 sm:grid-cols-2">
                                 {selectedProject.testing_url && (
@@ -801,15 +807,13 @@ export default function Testing() {
                                         <a href={selectedProject.testing_base_url} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-accent hover:underline">{selectedProject.testing_base_url}</a>
                                     </div>
                                 )}
-                                {(selectedProject.testing_credentials?.username || selectedProject.testing_credentials?.password) && (
-                                    <div className="rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 sm:col-span-2">
-                                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Test account credentials</p>
-                                        <div className="grid gap-2 text-xs sm:grid-cols-2">
-                                            {selectedProject.testing_credentials.username && <p><span className="text-muted">Username: </span><code className="break-all text-ink">{selectedProject.testing_credentials.username}</code></p>}
-                                            {selectedProject.testing_credentials.password && <p><span className="text-muted">Password: </span><code className="break-all text-ink">{selectedProject.testing_credentials.password}</code></p>}
-                                        </div>
-                                    </div>
-                                )}
+                                {testAccounts(selectedProject.testing_credentials).map((account, index) => (
+                                    <section key={index} className="space-y-2 rounded-xl border border-line p-3 text-xs">
+                                        <h3 className="font-semibold">{account.label}</h3>
+                                        {account.username && <p>Username: <code>{account.username}</code></p>}
+                                        {account.password && <details><summary className="cursor-pointer">Show password</summary><code className="break-all">{account.password}</code></details>}
+                                    </section>
+                                ))}
                                 {selectedProject.testing_modules?.length > 0 && (
                                     <div className="sm:col-span-2">
                                         <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Modules in scope</p>
@@ -822,12 +826,16 @@ export default function Testing() {
                                         <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink">{selectedProject.testing_notes}</p>
                                     </div>
                                 )}
-                                {!selectedProject.testing_url && !selectedProject.testing_base_url && !selectedProject.testing_credentials?.username && !selectedProject.testing_credentials?.password && !selectedProject.testing_modules?.length && !selectedProject.testing_notes && (
+                                {!selectedProject.testing_url && !selectedProject.testing_base_url && !testAccounts(selectedProject.testing_credentials).length && !selectedProject.testing_modules?.length && !selectedProject.testing_notes && (
                                     <p className="text-xs text-muted sm:col-span-2">No handoff details have been added for this project yet.</p>
                                 )}
                             </div>
                         </Card>
                     )}
+                </>
+            )}
+            {tab === 'bugs' && (
+                <>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <Stat label="Total bugs" value={stats?.total ?? '—'} hint={`${stats?.projects ?? 0} project(s)`} />
                         <Stat label="Open" value={stats?.open ?? '—'} hint={`${stats?.by_status?.in_progress ?? 0} in progress`} tone="soft" />

@@ -1,3 +1,4 @@
+import { testAccounts } from '../lib/testAccounts';
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -64,6 +65,7 @@ export default function Projects() {
     const [sortBy, setSortBy] = useState('-created_at');
 
     // Create / Edit modal
+    const [handoff, setHandoff] = useState(false);
     const [showModal, setShowModal] = useState(false);
     const [editingProject, setEditingProject] = useState(null);
     const [form, setForm] = useState({
@@ -79,8 +81,7 @@ export default function Projects() {
         testing_url: '',
         testing_base_url: '',
         testing_modules: '',
-        testing_username: '',
-        testing_password: '',
+        accounts: [],
         testing_notes: '',
     });
     const [saving, setSaving] = useState(false);
@@ -92,7 +93,7 @@ export default function Projects() {
         try {
             const params = {
                 workspace_id: currentWorkspaceId,
-                status: statusFilter || undefined,
+                status: viewMode === 'handoffs' ? 'completed' : statusFilter || undefined,
                 priority: priorityFilter || undefined,
                 q: searchQuery || undefined,
                 include_archived: includeArchived ? true : undefined,
@@ -107,13 +108,14 @@ export default function Projects() {
         } finally {
             setLoading(false);
         }
-    }, [currentWorkspaceId, statusFilter, priorityFilter, searchQuery, includeArchived, sortBy]);
+    }, [viewMode, currentWorkspaceId, statusFilter, priorityFilter, searchQuery, includeArchived, sortBy]);
 
     useEffect(() => {
         load();
     }, [load]);
 
     const openCreate = () => {
+        setHandoff(false);
         setEditingProject(null);
         setForm({
             name: '',
@@ -128,14 +130,14 @@ export default function Projects() {
             testing_url: '',
             testing_base_url: '',
             testing_modules: '',
-            testing_username: '',
-            testing_password: '',
+            accounts: [],
             testing_notes: '',
         });
         setShowModal(true);
     };
 
-    const openEdit = (p) => {
+    const openEdit = (p, forTesting = false) => {
+        setHandoff(forTesting);
         setEditingProject(p);
         setForm({
             name: p.name,
@@ -150,8 +152,7 @@ export default function Projects() {
             testing_url: p.testing_url || '',
             testing_base_url: p.testing_base_url || '',
             testing_modules: Array.isArray(p.testing_modules) ? p.testing_modules.join(', ') : '',
-            testing_username: p.testing_credentials?.username || '',
-            testing_password: p.testing_credentials?.password || '',
+            accounts: testAccounts(p.testing_credentials).map(account => ({ ...account, key: crypto.randomUUID() })),
             testing_notes: p.testing_notes || '',
         });
         setShowModal(true);
@@ -165,6 +166,19 @@ export default function Projects() {
         setListError(null);
 
         try {
+            if (handoff) {
+                await api.projects.sendToTesting(editingProject.id, {
+                testing_url: form.testing_url.trim() || null,
+                testing_base_url: form.testing_base_url.trim() || null,
+                testing_modules: form.testing_modules.split(',').map((module) => module.trim()).filter(Boolean),
+                testing_credentials: { accounts: form.accounts.map(({ label, username, password }) => ({ label, username, password })) },
+                testing_notes: form.testing_notes || null,
+                });
+                toast.success('Handoff published to Tester notes.');
+                setShowModal(false);
+                await load();
+                return;
+            }
             const payload = {
                 name: form.name.trim(),
                 description: form.description.trim() || null,
@@ -178,11 +192,6 @@ export default function Projects() {
                 start_date: form.start_date || null,
                 due_at: form.due_at || null,
                 notes: form.notes || null,
-                testing_url: form.testing_url.trim() || null,
-                testing_base_url: form.testing_base_url.trim() || null,
-                testing_modules: form.testing_modules.split(',').map((module) => module.trim()).filter(Boolean),
-                testing_credentials: { username: form.testing_username || null, password: form.testing_password || null },
-                testing_notes: form.testing_notes || null,
             };
 
             if (editingProject) {
@@ -277,6 +286,7 @@ export default function Projects() {
                         </button>
                     </div>
 
+                    <Button variant="secondary" onClick={() => setViewMode(viewMode === 'handoffs' ? 'grid' : 'handoffs')}>{viewMode === 'handoffs' ? 'All projects' : 'Testing handoffs'}</Button>
                     <Button onClick={openCreate} className="text-xs">
                         <Plus className="h-3.5 w-3.5 mr-1" /> New Project
                     </Button>
@@ -299,7 +309,7 @@ export default function Projects() {
 
                 <div className="flex flex-wrap items-center gap-2">
                     <Select
-                        value={statusFilter}
+                        disabled={viewMode === 'handoffs'} value={viewMode === 'handoffs' ? 'completed' : statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
                         className="text-xs font-mono"
                     >
@@ -351,6 +361,16 @@ export default function Projects() {
                 <div className="flex justify-center py-20">
                     <Spinner label="Loading projects" className="h-6 w-6 text-accent" />
                 </div>
+            ) : viewMode === 'handoffs' ? (
+                <Card title="Completed projects" description="Send a completed build to its assigned testers.">
+                    {!projects.length && <p>No completed projects match these filters.</p>}
+                    {projects.filter(p => p.status === 'completed').map(p => (
+                        <div key={p.id} className="flex items-center justify-between gap-3 border-b border-line py-3">
+                            <span>{p.name}</span>
+                            <Button size="sm" onClick={() => openEdit(p, true)}>{p.testing_url ? 'Update handoff' : 'Send to testing'}</Button>
+                        </div>
+                    ))}
+                </Card>
             ) : projects.length === 0 ? (
                 <EmptyState
                     title="No projects found"
@@ -525,15 +545,16 @@ export default function Projects() {
             {/* Modal for Project Create / Edit */}
             {showModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
-                    <div className="w-full max-w-2xl rounded-xl border border-line bg-panel p-6 shadow-2xl">
+                    <div className="max-h-[90vh] overflow-y-auto w-full max-w-2xl rounded-xl border border-line bg-panel p-6 shadow-2xl">
                         <h2 className="text-base font-bold text-ink-bright">
-                            {editingProject ? `Edit "${editingProject.name}"` : 'Create Software Project'}
+                            {handoff ? `Send to testing: ${editingProject.name}` : editingProject ? `Edit "${editingProject.name}"` : 'Create Software Project'}
                         </h2>
                         <p className="mt-1 text-xs text-muted">
-                            Define project scope, company workspace, technology stack, and milestones.
+                            {handoff ? 'Publish these details to assigned testers. Manage assignments in Testing > Tester access.' : 'Define project scope, company workspace, technology stack, and milestones.'}
                         </p>
 
                         <form onSubmit={handleSave} className="mt-4 space-y-3.5">
+                            {!handoff && <>
                             <Field label="Project Name">
                                 <input
                                     type="text"
@@ -629,14 +650,16 @@ export default function Projects() {
                                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                             />
 
-                            <div className="space-y-3 rounded-xl border border-line bg-surface-subtle/60 p-4">
+                                <Textarea label="Project notes" rows={2} placeholder="General context or extra notes..." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                            </>}
+                            {handoff && <div className="space-y-3 rounded-xl border border-line bg-surface-subtle/60 p-4">
                                 <div>
                                     <h3 className="text-xs font-bold text-ink-bright">Tester handoff</h3>
                                     <p className="mt-1 text-[11px] text-muted">These details appear only in the Testing area for testers assigned to this project. Login credentials are encrypted at rest.</p>
                                 </div>
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field label="Test app link">
-                                        <input type="url" placeholder="https://staging.example.com" value={form.testing_url} onChange={(e) => setForm({ ...form, testing_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                        <input required type="url" placeholder="https://staging.example.com" value={form.testing_url} onChange={(e) => setForm({ ...form, testing_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
                                     </Field>
                                     <Field label="Base / API URL">
                                         <input type="url" placeholder="https://api-staging.example.com" value={form.testing_base_url} onChange={(e) => setForm({ ...form, testing_base_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
@@ -644,17 +667,24 @@ export default function Projects() {
                                     <Field label="Modules to test">
                                         <input type="text" placeholder="Login, Dashboard, Checkout" value={form.testing_modules} onChange={(e) => setForm({ ...form, testing_modules: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
                                     </Field>
-                                    <Field label="Tester login username / email">
-                                        <input type="text" autoComplete="off" value={form.testing_username} onChange={(e) => setForm({ ...form, testing_username: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
-                                    </Field>
-                                    <Field label="Tester login password">
-                                        <input type="password" autoComplete="new-password" value={form.testing_password} onChange={(e) => setForm({ ...form, testing_password: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
-                                    </Field>
                                 </div>
-                                <Textarea label="Project notes" rows={2} placeholder="General context or extra notes..." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                                <h4 className="text-xs font-semibold">Test accounts</h4>
+                                {form.accounts.map((account, index) => (
+                                    <fieldset key={account.key} className="space-y-2 rounded-xl border border-line p-3">
+                                        <legend className="px-1 text-xs">Account {index + 1}</legend>
+                                        {Object.entries({ label: 'Plan or role', username: 'Username or email', password: 'Password' }).map(([name, label]) => (
+                                            <Field key={name} id={account.key + name} label={label} required={name === 'label'}
+                                                type={name === 'password' ? 'password' : 'text'} value={account[name] ?? ''}
+                                                onChange={(event) => setForm({ ...form, accounts: form.accounts.map(item => item.key === account.key ? { ...item, [name]: event.target.value } : item) })} />
+                                        ))}
+                                        <Button type="button" variant="ghost" onClick={() => setForm({ ...form, accounts: form.accounts.filter(item => item.key !== account.key) })}>Remove account</Button>
+                                    </fieldset>
+                                ))}
+                                <Button type="button" variant="secondary" disabled={form.accounts.length >= 50} onClick={() => setForm({ ...form, accounts: [...form.accounts, { key: crypto.randomUUID(), label: '', username: '', password: '' }] })}>Add test account</Button>
                                 <Textarea label="Handoff notes" rows={3} placeholder="Build/version, test data, known limitations, or extra instructions..." value={form.testing_notes} onChange={(e) => setForm({ ...form, testing_notes: e.target.value })} />
                             </div>
 
+                            }
                             <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-4">
                                 <Button
                                     type="button"
@@ -665,7 +695,7 @@ export default function Projects() {
                                     Cancel
                                 </Button>
                                 <Button type="submit" size="sm" loading={saving}>
-                                    {editingProject ? 'Save Changes' : 'Create Project'}
+                                    {handoff ? 'Send to testing' : editingProject ? 'Save Changes' : 'Create Project'}
                                 </Button>
                             </div>
                         </form>

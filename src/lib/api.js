@@ -137,6 +137,7 @@ export const api = {
     },
 
     projects: {
+        sendToTesting: (id, body) => request(`/projects/${id}/testing-handoff`, { method: 'PUT', body }),
         list: (params) => request(`/projects${buildQuery(params)}`),
         create: (body) => request('/projects', { method: 'POST', body }),
         get: (id) => request(`/projects/${id}`),
