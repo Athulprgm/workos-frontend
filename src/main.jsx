@@ -119,6 +119,7 @@ createRoot(container).render(
                                             <Route path="overview" element={<Navigate to="/" replace />} />
                                             <Route path="workspaces" element={<Workspaces />} />
                                             <Route path="projects" element={<Projects />} />
+                                            <Route path="projects/testing-handoffs" element={<Projects />} />
                                             <Route path="tasks" element={<Tasks />} />
                                             <Route path="mailbox" element={<Mailbox />} />
                                             <Route path="calendar" element={<CalendarView />} />

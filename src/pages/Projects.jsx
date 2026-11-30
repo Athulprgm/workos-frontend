@@ -1,6 +1,6 @@
 import { testAccounts } from '../lib/testAccounts';
 import { useCallback, useEffect, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
     FolderKanban,
     Plus,
@@ -50,6 +50,9 @@ const PRIORITY_TONE = {
 export default function Projects() {
     const toast = useToast();
     const confirm = useConfirm();
+    const location = useLocation();
+    const navigate = useNavigate();
+    const handoffsPage = location.pathname.endsWith('/testing-handoffs');
     const { currentWorkspace, currentWorkspaceId, workspaces } = useWorkspace();
     const [projects, setProjects] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -57,7 +60,7 @@ export default function Projects() {
     const [listError, setListError] = useState(null);
 
     // Filter & view mode states
-    const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'table'
+    const [viewMode, setViewMode] = useState(handoffsPage ? 'handoffs' : 'grid'); // 'grid', 'table', or 'handoffs'
     const [statusFilter, setStatusFilter] = useState('');
     const [priorityFilter, setPriorityFilter] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
@@ -86,6 +89,10 @@ export default function Projects() {
     });
     const [saving, setSaving] = useState(false);
 
+    useEffect(() => {
+        setViewMode(handoffsPage ? 'handoffs' : 'grid');
+    }, [handoffsPage]);
+
     const load = useCallback(async () => {
         setLoading(true);
         setListError(null);
@@ -96,7 +103,8 @@ export default function Projects() {
                 status: viewMode === 'handoffs' ? 'completed' : statusFilter || undefined,
                 priority: priorityFilter || undefined,
                 q: searchQuery || undefined,
-                include_archived: includeArchived ? true : undefined,
+                // Laravel's boolean validator accepts 1/0 query strings, but not "true".
+                include_archived: includeArchived ? 1 : undefined,
                 sort: sortBy,
                 per_page: 50,
             };
@@ -253,17 +261,19 @@ export default function Projects() {
                     <div className="flex items-center gap-2">
                         <FolderKanban className="h-5 w-5 text-accent" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">
-                            Projects Portfolio
+                            {handoffsPage ? 'Testing handoffs' : 'Projects Portfolio'}
                         </h1>
                     </div>
                     <p className="mt-1 text-xs text-muted">
-                        Active repositories, sprint deliverables, and milestone telemetry for {currentWorkspace?.name || 'All Companies'}.
+                        {handoffsPage
+                            ? 'Share completed builds, test accounts, and instructions with assigned testers.'
+                            : `Active repositories, sprint deliverables, and milestone telemetry for ${currentWorkspace?.name || 'All Companies'}.`}
                     </p>
                 </div>
 
                 <div className="flex items-center gap-2">
                     {/* View Switcher */}
-                    <div className="flex items-center border border-line rounded-lg p-0.5 bg-panel">
+                    {!handoffsPage && <div className="flex items-center border border-line rounded-lg p-0.5 bg-panel">
                         <button
                             type="button"
                             onClick={() => setViewMode('grid')}
@@ -284,12 +294,12 @@ export default function Projects() {
                         >
                             <List className="h-3.5 w-3.5" />
                         </button>
-                    </div>
+                    </div>}
 
-                    <Button variant="secondary" onClick={() => setViewMode(viewMode === 'handoffs' ? 'grid' : 'handoffs')}>{viewMode === 'handoffs' ? 'All projects' : 'Testing handoffs'}</Button>
-                    <Button onClick={openCreate} className="text-xs">
+                    <Button variant="secondary" onClick={() => navigate(handoffsPage ? '/projects' : '/projects/testing-handoffs')}>{handoffsPage ? 'All projects' : 'Testing handoffs'}</Button>
+                    {!handoffsPage && <Button onClick={openCreate} className="text-xs">
                         <Plus className="h-3.5 w-3.5 mr-1" /> New Project
-                    </Button>
+                    </Button>}
                 </div>
             </div>
 
