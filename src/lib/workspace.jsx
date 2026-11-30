@@ -5,13 +5,13 @@ import { useAuth } from './auth';
 const WorkspaceContext = createContext(null);
 
 export function WorkspaceProvider({ children }) {
-    const { status } = useAuth();
+    const { status, user } = useAuth();
     const [workspaces, setWorkspaces] = useState([]);
     const [currentWorkspaceId, setCurrentId] = useState(getWorkspaceId());
     const [loading, setLoading] = useState(true);
 
     const loadWorkspaces = useCallback(async () => {
-        if (status !== 'authenticated') {
+        if (status !== 'authenticated' || user?.role === 'tester') {
             setWorkspaces([]);
             setLoading(false);
             return;
@@ -38,7 +38,7 @@ export function WorkspaceProvider({ children }) {
         } finally {
             setLoading(false);
         }
-    }, [status]);
+    }, [status, user?.role]);
 
     useEffect(() => {
         loadWorkspaces();
