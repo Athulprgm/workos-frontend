@@ -25,6 +25,7 @@ import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 import Tasks from './pages/Tasks';
 import Testing from './pages/Testing';
+import TestBuilds from './pages/TestBuilds';
 import TimeTracking from './pages/TimeTracking';
 import Workspaces from './pages/Workspaces';
 
@@ -128,6 +129,7 @@ createRoot(container).render(
                                             <Route path="time-tracking" element={<TimeTracking />} />
                                             <Route path="ai" element={<AiCommandCenter />} />
                                             <Route path="testing" element={<Testing />} />
+                                            <Route path="testing/builds" element={<TestBuilds />} />
                                             <Route path="qa" element={<Navigate to="/testing" replace />} />
                                             <Route path="bugs" element={<Navigate to="/testing" replace />} />
                                             <Route path="github" element={<GitHubIntegration />} />

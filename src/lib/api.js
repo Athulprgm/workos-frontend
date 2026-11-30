@@ -138,6 +138,7 @@ export const api = {
 
     projects: {
         sendToTesting: (id, body) => request(`/projects/${id}/testing-handoff`, { method: 'PUT', body }),
+        createTestBuild: (id, body) => request(`/projects/${id}/test-builds`, { method: 'POST', body }),
         list: (params) => request(`/projects${buildQuery(params)}`),
         create: (body) => request('/projects', { method: 'POST', body }),
         get: (id) => request(`/projects/${id}`),
@@ -180,6 +181,14 @@ export const api = {
     },
 
     testing: {
+        builds: {
+            list: (params) => request(`/testing/builds${buildQuery(params)}`),
+            get: (id) => request(`/test-builds/${id}`),
+            credentials: (id) => request(`/test-builds/${id}/credentials`),
+            updateModule: (id, module, body) => request(`/test-builds/${id}/modules/${encodeURIComponent(module)}`, { method: 'PATCH', body }),
+            pass: (id, body) => request(`/test-builds/${id}/pass`, { method: 'POST', body }),
+        },
+        testers: (projectId) => request(`/testing/testers${buildQuery({ project_id: projectId })}`),
         projects: () => request('/testing/projects'),
         stats: (params) => request(`/testing/bugs/stats${buildQuery(params)}`),
         bugs: {

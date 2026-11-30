@@ -1,4 +1,5 @@
 import { testAccounts } from '../lib/testAccounts';
+import { useNavigate } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Bug,
@@ -78,6 +79,7 @@ const EMPTY_BUG = {
 };
 
 export default function Testing() {
+    const navigate = useNavigate();
     const { user } = useAuth();
     const isTester = user?.role === 'tester';
     const confirm = useConfirm();
@@ -746,6 +748,7 @@ export default function Testing() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                    <Button variant="secondary" onClick={() => navigate('/testing/builds')}>Test builds</Button>
                     <Button variant="secondary" onClick={() => setTab(tab === 'notes' ? 'bugs' : 'notes')}>{tab === 'notes' ? 'Bug register' : 'Tester notes'}</Button>
                     {!isTester && tab !== 'notes' && (
                         <Button variant="secondary" onClick={() => setTab(tab === 'bugs' ? 'testers' : 'bugs')} className="text-xs">

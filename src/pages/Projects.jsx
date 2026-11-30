@@ -86,8 +86,20 @@ export default function Projects() {
         testing_modules: '',
         accounts: [],
         testing_notes: '',
+        build_version: 'v1.0',
+        environment: 'staging',
+        build_priority: 'medium',
+        build_due_date: '',
+        tester_id: '',
+        release_notes: '',
+        changes: '',
+        instructions: '',
+        known_issues: '',
+        readiness_checklist: { deployment: false, url: false, login: false },
+        extra_links: [],
     });
     const [saving, setSaving] = useState(false);
+    const [availableTesters, setAvailableTesters] = useState([]);
 
     useEffect(() => {
         setViewMode(handoffsPage ? 'handoffs' : 'grid');
@@ -140,7 +152,11 @@ export default function Projects() {
             testing_modules: '',
             accounts: [],
             testing_notes: '',
+            build_version: 'v1.0', environment: 'staging', build_priority: 'medium', build_due_date: '', tester_id: '',
+            release_notes: '', changes: '', instructions: '', known_issues: '',
+            readiness_checklist: { deployment: false, url: false, login: false }, extra_links: [],
         });
+        setAvailableTesters([]);
         setShowModal(true);
     };
 
@@ -162,7 +178,13 @@ export default function Projects() {
             testing_modules: Array.isArray(p.testing_modules) ? p.testing_modules.join(', ') : '',
             accounts: testAccounts(p.testing_credentials).map(account => ({ ...account, key: crypto.randomUUID() })),
             testing_notes: p.testing_notes || '',
+            build_version: 'v1.0', environment: 'staging', build_priority: 'medium', build_due_date: '', tester_id: '',
+            release_notes: '', changes: '', instructions: '', known_issues: '',
+            readiness_checklist: { deployment: false, url: false, login: false }, extra_links: [],
         });
+        if (forTesting) {
+            api.testing.testers(p.id).then((response) => setAvailableTesters(response.data || [])).catch(() => setAvailableTesters([]));
+        }
         setShowModal(true);
     };
 
@@ -175,14 +197,20 @@ export default function Projects() {
 
         try {
             if (handoff) {
-                await api.projects.sendToTesting(editingProject.id, {
-                testing_url: form.testing_url.trim() || null,
-                testing_base_url: form.testing_base_url.trim() || null,
-                testing_modules: form.testing_modules.split(',').map((module) => module.trim()).filter(Boolean),
-                testing_credentials: { accounts: form.accounts.map(({ label, username, password }) => ({ label, username, password })) },
-                testing_notes: form.testing_notes || null,
+                const links = [form.testing_url, form.testing_base_url].filter(Boolean).map((url, index) => ({
+                    name: index === 0 ? 'Application' : 'API', type: index === 0 ? 'website' : 'api', url: url.trim(),
+                }));
+                await api.projects.createTestBuild(editingProject.id, {
+                    version: form.build_version.trim(), environment: form.environment, priority: form.build_priority,
+                    due_date: form.build_due_date || null, tester_id: form.tester_id ? Number(form.tester_id) : null,
+                    links: [...links, ...form.extra_links.filter((link) => link.url.trim()).map(({ name, type, url }) => ({ name, type, url: url.trim() }))],
+                    modules: form.testing_modules.split(',').map((module) => module.trim()).filter(Boolean),
+                    credentials: form.accounts.map(({ label, username, password, module, role, login_url, notes }) => ({ label, username, password, module, role, login_url, notes })),
+                    release_notes: form.release_notes || null, changes: form.changes || null,
+                    instructions: form.instructions.trim(), known_issues: form.known_issues || null,
+                    readiness_checklist: form.readiness_checklist,
                 });
-                toast.success('Handoff published to Tester notes.');
+                toast.success('Test build sent to QA.');
                 setShowModal(false);
                 await load();
                 return;
@@ -668,6 +696,11 @@ export default function Projects() {
                                     <p className="mt-1 text-[11px] text-muted">These details appear only in the Testing area for testers assigned to this project. Login credentials are encrypted at rest.</p>
                                 </div>
                                 <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field label="Version / build"><input required value={form.build_version} onChange={(e) => setForm({ ...form, build_version: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
+                                    <Field label="Environment"><select value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="staging">Staging</option><option value="uat">UAT</option><option value="production_like">Production-like</option><option value="other">Other</option></select></Field>
+                                    <Field label="Tester"><select value={form.tester_id} onChange={(e) => setForm({ ...form, tester_id: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="">Unassigned</option>{availableTesters.map((tester) => <option key={tester.id} value={tester.id}>{tester.name} · {tester.email}</option>)}</select></Field>
+                                    <Field label="Priority"><select value={form.build_priority} onChange={(e) => setForm({ ...form, build_priority: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></Field>
+                                    <Field label="Due date"><input type="date" value={form.build_due_date} onChange={(e) => setForm({ ...form, build_due_date: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
                                     <Field label="Test app link">
                                         <input required type="url" placeholder="https://staging.example.com" value={form.testing_url} onChange={(e) => setForm({ ...form, testing_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
                                     </Field>
@@ -682,16 +715,18 @@ export default function Projects() {
                                 {form.accounts.map((account, index) => (
                                     <fieldset key={account.key} className="space-y-2 rounded-xl border border-line p-3">
                                         <legend className="px-1 text-xs">Account {index + 1}</legend>
-                                        {Object.entries({ label: 'Plan or role', username: 'Username or email', password: 'Password' }).map(([name, label]) => (
+                                        {Object.entries({ label: 'Credential label', module: 'Module / panel', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Optional notes' }).map(([name, label]) => (
                                             <Field key={name} id={account.key + name} label={label} required={name === 'label'}
-                                                type={name === 'password' ? 'password' : 'text'} value={account[name] ?? ''}
+                                                type={name === 'password' ? 'password' : name === 'login_url' ? 'url' : 'text'} value={account[name] ?? ''}
                                                 onChange={(event) => setForm({ ...form, accounts: form.accounts.map(item => item.key === account.key ? { ...item, [name]: event.target.value } : item) })} />
                                         ))}
                                         <Button type="button" variant="ghost" onClick={() => setForm({ ...form, accounts: form.accounts.filter(item => item.key !== account.key) })}>Remove account</Button>
                                     </fieldset>
                                 ))}
-                                <Button type="button" variant="secondary" disabled={form.accounts.length >= 50} onClick={() => setForm({ ...form, accounts: [...form.accounts, { key: crypto.randomUUID(), label: '', username: '', password: '' }] })}>Add test account</Button>
-                                <Textarea label="Handoff notes" rows={3} placeholder="Build/version, test data, known limitations, or extra instructions..." value={form.testing_notes} onChange={(e) => setForm({ ...form, testing_notes: e.target.value })} />
+                                <Button type="button" variant="secondary" disabled={form.accounts.length >= 50} onClick={() => setForm({ ...form, accounts: [...form.accounts, { key: crypto.randomUUID(), label: '', module: '', role: '', login_url: '', username: '', password: '', notes: '' }] })}>Add credential</Button>
+                                <div className="space-y-2"><h4 className="text-xs font-semibold">Additional testing links</h4>{form.extra_links.map((link) => <div key={link.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-3"><input placeholder="Name" value={link.name} onChange={(e) => setForm({ ...form, extra_links: form.extra_links.map((item) => item.key === link.key ? { ...item, name: e.target.value } : item) })} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs" /><input placeholder="Type" value={link.type} onChange={(e) => setForm({ ...form, extra_links: form.extra_links.map((item) => item.key === link.key ? { ...item, type: e.target.value } : item) })} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs" /><input type="url" placeholder="https://..." value={link.url} onChange={(e) => setForm({ ...form, extra_links: form.extra_links.map((item) => item.key === link.key ? { ...item, url: e.target.value } : item) })} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs" /><button type="button" onClick={() => setForm({ ...form, extra_links: form.extra_links.filter((item) => item.key !== link.key) })} className="text-left text-xs text-danger">Remove link</button></div>)}<Button type="button" variant="secondary" onClick={() => setForm({ ...form, extra_links: [...form.extra_links, { key: crypto.randomUUID(), name: '', type: 'website', url: '' }] })}>+ Add testing link</Button></div>
+                                <div className="grid gap-3 sm:grid-cols-2"><Textarea label="Release notes" rows={3} value={form.release_notes} onChange={(e) => setForm({ ...form, release_notes: e.target.value })} /><Textarea label="What changed in this build?" rows={3} value={form.changes} onChange={(e) => setForm({ ...form, changes: e.target.value })} /><Textarea label="Testing instructions" required rows={3} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /><Textarea label="Known issues / limitations" rows={3} value={form.known_issues} onChange={(e) => setForm({ ...form, known_issues: e.target.value })} /></div>
+                                <fieldset className="space-y-2"><legend className="text-xs font-semibold">Readiness checklist</legend>{Object.entries({ deployment: 'Deployment completed', url: 'Testing URL verified', login: 'Login verified' }).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={form.readiness_checklist[key]} onChange={(e) => setForm({ ...form, readiness_checklist: { ...form.readiness_checklist, [key]: e.target.checked } })} />{label}</label>)}</fieldset>
                             </div>
 
                             }
