@@ -114,7 +114,7 @@ export default function Testing() {
     const [invitations, setInvitations] = useState([]);
     const [invitationsLoading, setInvitationsLoading] = useState(false);
     const [inviteModal, setInviteModal] = useState(false);
-    const [inviteForm, setInviteForm] = useState({ name: '', email: '', project_ids: [], expires_at: '' });
+    const [inviteForm, setInviteForm] = useState({ name: '', email: '', expires_at: '' });
     const [inviteErrors, setInviteErrors] = useState({});
     const [savingInvite, setSavingInvite] = useState(false);
     const [generatedKey, setGeneratedKey] = useState(null);
@@ -431,14 +431,14 @@ export default function Testing() {
             const res = await api.testing.invitations.create({
                 name: inviteForm.name,
                 email: inviteForm.email,
-                project_ids: inviteForm.project_ids.map(Number),
+                project_ids: [],
                 expires_at: inviteForm.expires_at || null,
             });
             setGeneratedKey(res.access_key);
             setInviteEmailStatus(res.email_status || 'failed');
             setTesterLoginUrl(res.login_url || `${window.location.origin}/login?portal=tester`);
             setInviteModal(false);
-            setInviteForm({ name: '', email: '', project_ids: [], expires_at: '' });
+            setInviteForm({ name: '', email: '', expires_at: '' });
             setNotice(res.email_status === 'sent' ? 'Tester invitation emailed with the login link and access key.' : 'Tester invitation created, but email delivery was not confirmed. Share the access key securely.');
             toast.success(res.email_status === 'sent' ? 'Tester invitation emailed.' : 'Tester invitation created. Check email delivery settings.');
             await loadInvitations();
@@ -530,15 +530,6 @@ export default function Testing() {
         } catch (err) {
             setError(err.message || 'Failed to update project access.');
         }
-    }
-
-    function toggleProject(formKey, id) {
-        setInviteForm((current) => ({
-            ...current,
-            [formKey]: current[formKey].includes(id)
-                ? current[formKey].filter((projectId) => projectId !== id)
-                : [...current[formKey], id],
-        }));
     }
 
     function copyKey() {
@@ -1444,24 +1435,7 @@ export default function Testing() {
                         hint="A dedicated email. Team accounts cannot be converted into testers."
                         required
                     />
-                    <div>
-                        <p className="mb-2 text-[11px] font-semibold text-muted">Authorized projects</p>
-                        <div className="grid gap-2 rounded-2xl border border-line bg-surface-subtle/60 p-3 sm:grid-cols-2">
-                            {projects.length === 0 && <p className="text-xs text-muted">Create a project first.</p>}
-                            {projects.map((project) => (
-                                <label key={project.id} className="flex items-center gap-2 text-xs text-ink">
-                                    <input
-                                        type="checkbox"
-                                        checked={inviteForm.project_ids.includes(project.id)}
-                                        onChange={() => toggleProject('project_ids', project.id)}
-                                        className="h-4 w-4 accent-[#111317]"
-                                    />
-                                    {project.name}
-                                </label>
-                            ))}
-                        </div>
-                        {inviteErrors.project_ids && <p className="mt-1 text-xs text-danger">{inviteErrors.project_ids[0]}</p>}
-                    </div>
+                    <p className="rounded-xl border border-line bg-surface-subtle/60 p-3 text-xs text-muted">The tester starts without project access. Assign projects later from the tester list using the Projects action.</p>
                     <Field
                         label="Access expires (optional)"
                         id="invite-expires"
@@ -1473,7 +1447,7 @@ export default function Testing() {
                     />
                     <div className="flex justify-end gap-2 border-t border-line pt-3">
                         <Button type="button" variant="secondary" onClick={() => setInviteModal(false)}>Cancel</Button>
-                        <Button type="submit" loading={savingInvite} disabled={inviteForm.project_ids.length === 0}>
+                        <Button type="submit" loading={savingInvite}>
                             <KeyRound className="h-3.5 w-3.5" /> Create access key
                         </Button>
                     </div>
@@ -1483,7 +1457,7 @@ export default function Testing() {
             {/* Project access editor */}
             <Modal isOpen={Boolean(editingAccess)} onClose={() => setEditingAccess(null)} title={`Projects for ${editingAccess?.name || ''}`}>
                 <form onSubmit={saveAccess} className="flex flex-col gap-4">
-                    <p className="text-xs text-muted">Changing this list immediately narrows or widens what the tester can access.</p>
+                    <p className="text-xs text-muted">Changing this list immediately narrows or widens what the tester can access. Clear all selections to remove project access.</p>
                     <div className="grid gap-2 rounded-2xl border border-line bg-surface-subtle/60 p-3 sm:grid-cols-2">
                         {projects.map((project) => (
                             <label key={project.id} className="flex items-center gap-2 text-xs text-ink">
@@ -1499,7 +1473,7 @@ export default function Testing() {
                     </div>
                     <div className="flex justify-end gap-2 border-t border-line pt-3">
                         <Button type="button" variant="secondary" onClick={() => setEditingAccess(null)}>Cancel</Button>
-                        <Button type="submit" disabled={accessProjectIds.length === 0}>Save access</Button>
+                        <Button type="submit">Save access</Button>
                     </div>
                 </form>
             </Modal>
