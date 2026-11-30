@@ -99,7 +99,6 @@ export default function Projects() {
     });
     const [saving, setSaving] = useState(false);
     const [availableTesters, setAvailableTesters] = useState([]);
-    const [moduleDraft, setModuleDraft] = useState('');
 
     useEffect(() => {
         setViewMode(handoffsPage ? 'handoffs' : 'grid');
@@ -155,7 +154,6 @@ export default function Projects() {
             release_notes: '', changes: '', instructions: '', known_issues: '',
             readiness_checklist: { deployment: false, url: false, login: false }, extra_links: [],
         });
-        setModuleDraft('');
         setAvailableTesters([]);
         setShowModal(true);
     };
@@ -181,22 +179,23 @@ export default function Projects() {
             release_notes: '', changes: '', instructions: '', known_issues: '',
             readiness_checklist: { deployment: false, url: false, login: false }, extra_links: [],
         });
-        setModuleDraft('');
         if (forTesting) {
             api.testing.testers(p.id).then((response) => setAvailableTesters(response.data || [])).catch(() => setAvailableTesters([]));
         }
         setShowModal(true);
     };
 
-    const addTestingModules = (value) => {
-        const modules = value.split(',').map((module) => module.trim()).filter(Boolean);
-        if (modules.length) {
-            setForm((current) => ({
-                ...current,
-                testing_modules: [...new Set([...current.testing_modules, ...modules])].slice(0, 100),
-            }));
-        }
-        setModuleDraft('');
+    const addModule = () => {
+        if (form.testing_modules.length >= 100) return;
+        const nextNumber = form.testing_modules.length + 1;
+        let name = `Module ${nextNumber}`;
+        while (form.testing_modules.includes(name)) name = `Module ${Number(name.replace('Module ', '')) + 1}`;
+        setForm((current) => ({ ...current, testing_modules: [...current.testing_modules, name] }));
+    };
+
+    const addModuleCredential = (module) => {
+        if (form.accounts.length >= 50) return;
+        setForm((current) => ({ ...current, accounts: [...current.accounts, { key: crypto.randomUUID(), label: '', module, role: '', login_url: '', username: '', password: '', notes: '' }] }));
     };
 
     const handleSave = async (e) => {
@@ -706,38 +705,24 @@ export default function Projects() {
                                 </div>
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field label="Version / build"><input required value={form.build_version} onChange={(e) => setForm({ ...form, build_version: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
-                                    <Field label="Environment"><select value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="staging">Staging</option><option value="uat">UAT</option><option value="production_like">Production-like</option><option value="other">Other</option></select></Field>
+                                    <Field label="Environment"><select value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="developer">Developer</option><option value="staging">Staging</option><option value="uat">UAT</option><option value="live">Live</option><option value="production">Production</option><option value="production_like">Production-like</option><option value="other">Other</option></select></Field>
                                     <Field label="Tester"><select value={form.tester_id} onChange={(e) => setForm({ ...form, tester_id: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="">Unassigned</option>{availableTesters.map((tester) => <option key={tester.id} value={tester.id}>{tester.name} · {tester.email}</option>)}</select></Field>
                                     <Field label="Priority"><select value={form.build_priority} onChange={(e) => setForm({ ...form, build_priority: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></Field>
                                     <Field label="Due date"><input type="date" value={form.build_due_date} onChange={(e) => setForm({ ...form, build_due_date: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
                                     <Field label="Test app link">
                                         <input required type="url" placeholder="https://staging.example.com" value={form.testing_url} onChange={(e) => setForm({ ...form, testing_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
                                     </Field>
-                                    <Field label="Modules to test">
-                                        <div className="space-y-2">
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {form.testing_modules.map((module) => <span key={module} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink">{module}<button type="button" onClick={() => setForm({ ...form, testing_modules: form.testing_modules.filter((item) => item !== module) })} className="text-muted hover:text-danger" aria-label={`Remove ${module}`}>&times;</button></span>)}
-                                            </div>
-                                            <input type="text" placeholder="Type a module and press Enter" value={moduleDraft} onChange={(e) => setModuleDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTestingModules(moduleDraft); } }} onBlur={() => moduleDraft.trim() && addTestingModules(moduleDraft)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
-                                        </div>
-                                    </Field>
                                 </div>
-                                <div className="flex items-center justify-between"><div><h4 className="text-xs font-semibold text-ink-bright">Module credentials</h4><p className="mt-1 text-[11px] text-muted">Add more than one account for any selected module.</p></div></div>
-                                {form.accounts.map((account, index) => (
-                                    <fieldset key={account.key} className="space-y-3 rounded-xl border border-line bg-panel/50 p-4">
-                                        <legend className="px-1 text-xs font-semibold text-muted">Credential {index + 1}</legend>
-                                        <div className="grid gap-3 sm:grid-cols-2">
-                                        {Object.entries({ label: 'Credential label', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Optional notes' }).map(([name, label]) => (
-                                            <Field key={name} id={account.key + name} label={label} required={name === 'label'}
-                                                type={name === 'password' ? 'password' : name === 'login_url' ? 'url' : 'text'} value={account[name] ?? ''}
-                                                onChange={(event) => setForm({ ...form, accounts: form.accounts.map(item => item.key === account.key ? { ...item, [name]: event.target.value } : item) })} />
-                                        ))}
-                                        <Field label="Module / panel"><select value={account.module || ''} onChange={(event) => setForm({ ...form, accounts: form.accounts.map(item => item.key === account.key ? { ...item, module: event.target.value } : item) })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="">General access</option>{form.testing_modules.map((module) => <option key={module} value={module}>{module}</option>)}</select></Field>
-                                        </div>
-                                        <Button type="button" variant="ghost" onClick={() => setForm({ ...form, accounts: form.accounts.filter(item => item.key !== account.key) })}>Remove account</Button>
-                                    </fieldset>
-                                ))}
-                                <Button type="button" variant="secondary" disabled={form.accounts.length >= 50} onClick={() => setForm({ ...form, accounts: [...form.accounts, { key: crypto.randomUUID(), label: '', module: '', role: '', login_url: '', username: '', password: '', notes: '' }] })}>Add credential</Button>
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-3"><div><h4 className="text-xs font-semibold text-ink-bright">Modules and credentials</h4><p className="mt-1 text-[11px] text-muted">Keep each module’s test accounts together. You can add more than one account per module.</p></div><Button type="button" variant="secondary" disabled={form.testing_modules.length >= 100} onClick={addModule}>+ Add module</Button></div>
+                                    {!form.testing_modules.length && <p className="rounded-lg border border-dashed border-line p-4 text-xs text-muted">No modules added yet. Add a module to enter its testing credentials.</p>}
+                                    {form.testing_modules.map((module, moduleIndex) => <section key={`${module}-${moduleIndex}`} className="space-y-3 rounded-xl border border-line bg-panel/50 p-4">
+                                        <div className="flex items-end gap-2"><Field label={`Module ${moduleIndex + 1}`}><input value={module} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, testing_modules: current.testing_modules.map((item, index) => index === moduleIndex ? name : item), accounts: current.accounts.map((account) => account.module === module ? { ...account, module: name } : account) })); }} placeholder="e.g. Admin dashboard" className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field><Button type="button" variant="ghost" onClick={() => setForm((current) => ({ ...current, testing_modules: current.testing_modules.filter((_, index) => index !== moduleIndex), accounts: current.accounts.map((account) => account.module === module ? { ...account, module: '' } : account) }))}>Remove module</Button></div>
+                                        {form.accounts.filter((account) => account.module === module).map((account, accountIndex) => <fieldset key={account.key} className="space-y-3 rounded-lg border border-line/70 bg-surface/50 p-3"><legend className="px-1 text-[11px] font-semibold text-muted">{module || `Module ${moduleIndex + 1}`} credential {accountIndex + 1}</legend><div className="grid gap-3 sm:grid-cols-2">{Object.entries({ label: 'Credential label', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Credential notes' }).map(([name, label]) => <Field key={name} id={account.key + name} label={label} required={name === 'label'} type={name === 'password' ? 'password' : name === 'login_url' ? 'url' : 'text'} value={account[name] ?? ''} onChange={(event) => setForm((current) => ({ ...current, accounts: current.accounts.map((item) => item.key === account.key ? { ...item, [name]: event.target.value } : item) }))} />)}</div><Button type="button" variant="ghost" onClick={() => setForm((current) => ({ ...current, accounts: current.accounts.filter((item) => item.key !== account.key) }))}>Remove credential</Button></fieldset>)}
+                                        <Button type="button" variant="secondary" disabled={form.accounts.length >= 50} onClick={() => addModuleCredential(module)}>+ Add credentials for {module || `Module ${moduleIndex + 1}`}</Button>
+                                    </section>)}
+                                    {form.accounts.some((account) => !account.module || !form.testing_modules.includes(account.module)) && <section className="space-y-3 rounded-xl border border-line bg-panel/50 p-4"><h5 className="text-xs font-semibold text-muted">General access credentials</h5>{form.accounts.filter((account) => !account.module || !form.testing_modules.includes(account.module)).map((account, index) => <div key={account.key} className="grid gap-3 rounded-lg border border-line/70 p-3 sm:grid-cols-2">{Object.entries({ label: 'Credential label', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Credential notes' }).map(([name, label]) => <Field key={name} id={account.key + name} label={label} required={name === 'label'} type={name === 'password' ? 'password' : name === 'login_url' ? 'url' : 'text'} value={account[name] ?? ''} onChange={(event) => setForm((current) => ({ ...current, accounts: current.accounts.map((item) => item.key === account.key ? { ...item, [name]: event.target.value } : item) }))} />)}<Button type="button" variant="ghost" onClick={() => setForm((current) => ({ ...current, accounts: current.accounts.filter((item) => item.key !== account.key) }))}>Remove credential {index + 1}</Button></div>)}</section>}
+                                </div>
                                 <div className="space-y-2"><h4 className="text-xs font-semibold">Additional testing links</h4>{form.extra_links.map((link) => <div key={link.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-3"><input placeholder="Name" value={link.name} onChange={(e) => setForm({ ...form, extra_links: form.extra_links.map((item) => item.key === link.key ? { ...item, name: e.target.value } : item) })} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs" /><input placeholder="Type" value={link.type} onChange={(e) => setForm({ ...form, extra_links: form.extra_links.map((item) => item.key === link.key ? { ...item, type: e.target.value } : item) })} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs" /><input type="url" placeholder="https://..." value={link.url} onChange={(e) => setForm({ ...form, extra_links: form.extra_links.map((item) => item.key === link.key ? { ...item, url: e.target.value } : item) })} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs" /><button type="button" onClick={() => setForm({ ...form, extra_links: form.extra_links.filter((item) => item.key !== link.key) })} className="text-left text-xs text-danger">Remove link</button></div>)}<Button type="button" variant="secondary" onClick={() => setForm({ ...form, extra_links: [...form.extra_links, { key: crypto.randomUUID(), name: '', type: 'website', url: '' }] })}>+ Add testing link</Button></div>
                                 <div className="grid gap-3 sm:grid-cols-2"><Textarea label="Release notes" rows={3} value={form.release_notes} onChange={(e) => setForm({ ...form, release_notes: e.target.value })} /><Textarea label="What changed in this build?" rows={3} value={form.changes} onChange={(e) => setForm({ ...form, changes: e.target.value })} /><Textarea label="Testing instructions" required rows={3} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /><Textarea label="Known issues / limitations" rows={3} value={form.known_issues} onChange={(e) => setForm({ ...form, known_issues: e.target.value })} /></div>
                                 <fieldset className="space-y-2"><legend className="text-xs font-semibold">Readiness checklist</legend>{Object.entries({ deployment: 'Deployment completed', url: 'Testing URL verified', login: 'Login verified' }).map(([key, label]) => <label key={key} className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={form.readiness_checklist[key]} onChange={(e) => setForm({ ...form, readiness_checklist: { ...form.readiness_checklist, [key]: e.target.checked } })} />{label}</label>)}</fieldset>
