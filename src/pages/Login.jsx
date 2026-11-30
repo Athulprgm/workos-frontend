@@ -19,7 +19,7 @@ export default function Login() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const [portal, setPortal] = useState('team');
+    const [portal, setPortal] = useState(() => new URLSearchParams(window.location.search).get('portal') === 'tester' ? 'tester' : 'team');
     const [form, setForm] = useState(EMPTY_FORM);
     const [errors, setErrors] = useState({});
     const [message, setMessage] = useState(null);

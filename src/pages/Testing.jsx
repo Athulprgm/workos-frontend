@@ -118,6 +118,8 @@ export default function Testing() {
     const [inviteErrors, setInviteErrors] = useState({});
     const [savingInvite, setSavingInvite] = useState(false);
     const [generatedKey, setGeneratedKey] = useState(null);
+    const [inviteEmailStatus, setInviteEmailStatus] = useState(null);
+    const [testerLoginUrl, setTesterLoginUrl] = useState(null);
     const [editingAccess, setEditingAccess] = useState(null);
     const [accessProjectIds, setAccessProjectIds] = useState([]);
     const [exporting, setExporting] = useState(false);
@@ -433,10 +435,12 @@ export default function Testing() {
                 expires_at: inviteForm.expires_at || null,
             });
             setGeneratedKey(res.access_key);
+            setInviteEmailStatus(res.email_status || 'failed');
+            setTesterLoginUrl(res.login_url || `${window.location.origin}/login?portal=tester`);
             setInviteModal(false);
             setInviteForm({ name: '', email: '', project_ids: [], expires_at: '' });
-            setNotice('Tester invitation created. Copy the access key now — it is shown once.');
-            toast.success('Tester invitation created. Copy the access key now.');
+            setNotice(res.email_status === 'sent' ? 'Tester invitation emailed with the login link and access key.' : 'Tester invitation created, but email delivery was not confirmed. Share the access key securely.');
+            toast.success(res.email_status === 'sent' ? 'Tester invitation emailed.' : 'Tester invitation created. Check email delivery settings.');
             await loadInvitations();
         } catch (err) {
             setInviteErrors(err.errors ?? {});
@@ -459,8 +463,10 @@ export default function Testing() {
         try {
             const res = await api.testing.invitations.rotateKey(invitation.id);
             setGeneratedKey(res.access_key);
-            setNotice('Access key rotated. Existing tester sessions were revoked.');
-            toast.success('Access key rotated. Previous key revoked.');
+            setInviteEmailStatus(res.email_status || 'failed');
+            setTesterLoginUrl(res.login_url || `${window.location.origin}/login?portal=tester`);
+            setNotice(res.email_status === 'sent' ? 'New access key emailed. Existing tester sessions were revoked.' : 'Access key rotated, but email delivery was not confirmed. Share the new key securely.');
+            toast.success(res.email_status === 'sent' ? 'New access key emailed.' : 'Access key rotated. Check email delivery settings.');
             await loadInvitations();
         } catch (err) {
             setError(err.message || 'Failed to rotate the key.');
@@ -518,6 +524,11 @@ export default function Testing() {
     function copyKey() {
         navigator.clipboard?.writeText(generatedKey);
         setNotice('Access key copied to clipboard.');
+    }
+
+    function copyTesterLoginUrl() {
+        navigator.clipboard?.writeText(testerLoginUrl);
+        setNotice('Tester login link copied to clipboard.');
     }
 
     const totalPages = meta?.last_page || 1;
@@ -775,15 +786,17 @@ export default function Testing() {
             {generatedKey && (
                 <Alert tone="info" className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <p className="font-bold">Tester access key (shown once)</p>
+                        <p className="font-bold">Tester login details</p>
+                        <p className="mt-1 text-[11px] text-muted">{inviteEmailStatus === 'sent' ? 'Email sent with the login link and one-time access key.' : inviteEmailStatus === 'not_configured' ? 'Email is not configured on the server. Share the login link and key securely.' : 'Email delivery failed. Share the login link and key securely.'}</p>
+                        {testerLoginUrl && <div className="mt-2 flex flex-wrap items-center gap-2"><a className="text-xs text-accent underline" href={testerLoginUrl} target="_blank" rel="noreferrer">Open tester login</a><Button size="sm" variant="ghost" onClick={copyTesterLoginUrl}>Copy login link</Button></div>}
                         <code className="mt-1 block break-all font-mono text-[11px] text-ink-bright">{generatedKey}</code>
-                        <p className="mt-1 text-[11px] text-muted">Send this over a secure channel. Only a hash is stored on the server.</p>
+                        <p className="mt-1 text-[11px] text-muted">Only a hash is stored on the server. The key is shown here once.</p>
                     </div>
                     <div className="flex gap-2">
                         <Button size="sm" variant="secondary" onClick={copyKey}>
                             <Copy className="h-3.5 w-3.5" /> Copy key
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setGeneratedKey(null)}>
+                        <Button size="sm" variant="ghost" onClick={() => { setGeneratedKey(null); setInviteEmailStatus(null); setTesterLoginUrl(null); }}>
                             Done
                         </Button>
                     </div>
