@@ -13,6 +13,7 @@ const LABELS = { ready_for_qa: 'Ready for QA', testing: 'Testing', changes_requi
 export default function TestBuilds() {
     const [searchParams, setSearchParams] = useSearchParams();
     const [builds, setBuilds] = useState([]);
+    const [projects, setProjects] = useState([]);
     const [build, setBuild] = useState(null);
     const [credentials, setCredentials] = useState(null);
     const [showPasswords, setShowPasswords] = useState(false);
@@ -23,15 +24,24 @@ export default function TestBuilds() {
     const [issueModule, setIssueModule] = useState(null);
     const [issue, setIssue] = useState({ title: '', details: '', priority: 'medium' });
     const { user } = useAuth();
+    const testerMode = isTester(user);
 
     const loadList = useCallback(async () => {
         setLoading(true);
-        try {
-            const response = await api.testing.builds.list();
-            setBuilds(response.data || []);
-        } catch (error) { toast.error(error.message || 'Could not load test builds.'); }
-        finally { setLoading(false); }
-    }, []);
+        const [buildsResult, projectsResult] = await Promise.allSettled([
+            api.testing.builds.list(),
+            testerMode ? Promise.resolve({ data: [] }) : api.projects.list({ per_page: 100 }),
+        ]);
+        if (buildsResult.status === 'fulfilled') {
+            setBuilds(buildsResult.value.data || []);
+        } else {
+            toast.error(buildsResult.reason?.message || 'Could not load test builds.');
+        }
+        if (projectsResult.status === 'fulfilled') {
+            setProjects((projectsResult.value.data || []).filter((project) => ['completed', 'ready_for_delivery'].includes(project.status)));
+        }
+        setLoading(false);
+    }, [testerMode]);
 
     const openBuild = useCallback(async (id) => {
         setLoading(true);
@@ -98,7 +108,7 @@ export default function TestBuilds() {
             {!build && <Button variant="secondary" size="sm" onClick={loadList}>Refresh</Button>}
         </div>
         {loading && <div className="flex justify-center py-12"><Spinner /></div>}
-        {!loading && !build && <><div className="flex flex-wrap gap-2"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search project or build" className="min-w-48 flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink"><option value="">All statuses</option>{Object.entries(LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></div><div className="grid gap-3">{builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.toLowerCase())).length === 0 ? <EmptyState title="No test builds found" description="Completed projects can be sent to QA from Projects → Testing handoffs." /> : builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.toLowerCase())).map((item) => <button key={item.id} onClick={() => openBuild(item.id)} className="rounded-2xl border border-line bg-panel p-4 text-left transition hover:border-accent/50">
+        {!loading && !build && <><div className="flex flex-wrap gap-2"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search project or build" className="min-w-48 flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink"><option value="">All statuses</option>{Object.entries(LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></div>{!testerMode && projects.length > 0 && <Card title="Completed projects" subtitle="These projects are ready to send to QA." className="p-4"><div className="divide-y divide-line/60">{projects.map((project) => <div key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="text-sm font-semibold text-ink-bright">{project.name}</p><p className="text-xs text-muted">{project.status === 'ready_for_delivery' ? 'Ready for Delivery' : 'Completed'}</p></div><Link to="/projects/testing-handoffs" className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-accent hover:border-accent/50">Prepare QA build</Link></div>)}</div></Card>}<div className="grid gap-3">{builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.toLowerCase())).length === 0 ? <EmptyState title="No test builds found" description="Choose a completed project above to prepare its first QA build." /> : builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.toLowerCase())).map((item) => <button key={item.id} onClick={() => openBuild(item.id)} className="rounded-2xl border border-line bg-panel p-4 text-left transition hover:border-accent/50">
             <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-bold text-ink-bright">{item.project?.name} <span className="text-muted">·</span> {item.version}</p><p className="mt-1 text-xs text-muted">{item.environment.replace('_', ' ')} · {item.tester?.name || 'Unassigned'} · {item.sent_at ? new Date(item.sent_at).toLocaleDateString() : '—'}</p></div><Badge tone={statusTone(item.status)}>{LABELS[item.status] || item.status}</Badge></div>
         </button>)}</div></>}
         {!loading && build && <div className="space-y-4">
