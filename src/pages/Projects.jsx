@@ -82,8 +82,7 @@ export default function Projects() {
         due_at: '',
         notes: '',
         testing_url: '',
-        testing_base_url: '',
-        testing_modules: '',
+        testing_modules: [],
         accounts: [],
         testing_notes: '',
         build_version: 'v1.0',
@@ -100,6 +99,7 @@ export default function Projects() {
     });
     const [saving, setSaving] = useState(false);
     const [availableTesters, setAvailableTesters] = useState([]);
+    const [moduleDraft, setModuleDraft] = useState('');
 
     useEffect(() => {
         setViewMode(handoffsPage ? 'handoffs' : 'grid');
@@ -148,14 +148,14 @@ export default function Projects() {
             due_at: '',
             notes: '',
             testing_url: '',
-            testing_base_url: '',
-            testing_modules: '',
+            testing_modules: [],
             accounts: [],
             testing_notes: '',
             build_version: 'v1.0', environment: 'staging', build_priority: 'medium', build_due_date: '', tester_id: '',
             release_notes: '', changes: '', instructions: '', known_issues: '',
             readiness_checklist: { deployment: false, url: false, login: false }, extra_links: [],
         });
+        setModuleDraft('');
         setAvailableTesters([]);
         setShowModal(true);
     };
@@ -174,18 +174,29 @@ export default function Projects() {
             due_at: p.due_at ? p.due_at.split('T')[0] : '',
             notes: p.notes || '',
             testing_url: p.testing_url || '',
-            testing_base_url: p.testing_base_url || '',
-            testing_modules: Array.isArray(p.testing_modules) ? p.testing_modules.join(', ') : '',
+            testing_modules: Array.isArray(p.testing_modules) ? p.testing_modules : [],
             accounts: testAccounts(p.testing_credentials).map(account => ({ ...account, key: crypto.randomUUID() })),
             testing_notes: p.testing_notes || '',
             build_version: 'v1.0', environment: 'staging', build_priority: 'medium', build_due_date: '', tester_id: '',
             release_notes: '', changes: '', instructions: '', known_issues: '',
             readiness_checklist: { deployment: false, url: false, login: false }, extra_links: [],
         });
+        setModuleDraft('');
         if (forTesting) {
             api.testing.testers(p.id).then((response) => setAvailableTesters(response.data || [])).catch(() => setAvailableTesters([]));
         }
         setShowModal(true);
+    };
+
+    const addTestingModules = (value) => {
+        const modules = value.split(',').map((module) => module.trim()).filter(Boolean);
+        if (modules.length) {
+            setForm((current) => ({
+                ...current,
+                testing_modules: [...new Set([...current.testing_modules, ...modules])].slice(0, 100),
+            }));
+        }
+        setModuleDraft('');
     };
 
     const handleSave = async (e) => {
@@ -197,15 +208,13 @@ export default function Projects() {
 
         try {
             if (handoff) {
-                const links = [form.testing_url, form.testing_base_url].filter(Boolean).map((url, index) => ({
-                    name: index === 0 ? 'Application' : 'API', type: index === 0 ? 'website' : 'api', url: url.trim(),
-                }));
+                const links = [{ name: 'Application', type: 'website', url: form.testing_url.trim() }];
                 await api.projects.createTestBuild(editingProject.id, {
                     version: form.build_version.trim(), environment: form.environment, priority: form.build_priority,
                     due_date: form.build_due_date || null, tester_id: form.tester_id ? Number(form.tester_id) : null,
                     links: [...links, ...form.extra_links.filter((link) => link.url.trim()).map(({ name, type, url }) => ({ name, type, url: url.trim() }))],
-                    modules: form.testing_modules.split(',').map((module) => module.trim()).filter(Boolean),
-                    credentials: form.accounts.map(({ label, username, password, module, role, login_url, notes }) => ({ label, username, password, module, role, login_url, notes })),
+                    modules: form.testing_modules,
+                    credentials: form.accounts.map(({ label, username, password, module, role, login_url, notes }) => ({ label, username, password, module: module || null, role, login_url, notes })),
                     release_notes: form.release_notes || null, changes: form.changes || null,
                     instructions: form.instructions.trim(), known_issues: form.known_issues || null,
                     readiness_checklist: form.readiness_checklist,
@@ -704,22 +713,27 @@ export default function Projects() {
                                     <Field label="Test app link">
                                         <input required type="url" placeholder="https://staging.example.com" value={form.testing_url} onChange={(e) => setForm({ ...form, testing_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
                                     </Field>
-                                    <Field label="Base / API URL">
-                                        <input type="url" placeholder="https://api-staging.example.com" value={form.testing_base_url} onChange={(e) => setForm({ ...form, testing_base_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
-                                    </Field>
                                     <Field label="Modules to test">
-                                        <input type="text" placeholder="Login, Dashboard, Checkout" value={form.testing_modules} onChange={(e) => setForm({ ...form, testing_modules: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                        <div className="space-y-2">
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {form.testing_modules.map((module) => <span key={module} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] text-ink">{module}<button type="button" onClick={() => setForm({ ...form, testing_modules: form.testing_modules.filter((item) => item !== module) })} className="text-muted hover:text-danger" aria-label={`Remove ${module}`}>&times;</button></span>)}
+                                            </div>
+                                            <input type="text" placeholder="Type a module and press Enter" value={moduleDraft} onChange={(e) => setModuleDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTestingModules(moduleDraft); } }} onBlur={() => moduleDraft.trim() && addTestingModules(moduleDraft)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                        </div>
                                     </Field>
                                 </div>
-                                <h4 className="text-xs font-semibold">Test accounts</h4>
+                                <div className="flex items-center justify-between"><div><h4 className="text-xs font-semibold text-ink-bright">Module credentials</h4><p className="mt-1 text-[11px] text-muted">Add more than one account for any selected module.</p></div></div>
                                 {form.accounts.map((account, index) => (
-                                    <fieldset key={account.key} className="space-y-2 rounded-xl border border-line p-3">
-                                        <legend className="px-1 text-xs">Account {index + 1}</legend>
-                                        {Object.entries({ label: 'Credential label', module: 'Module / panel', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Optional notes' }).map(([name, label]) => (
+                                    <fieldset key={account.key} className="space-y-3 rounded-xl border border-line bg-panel/50 p-4">
+                                        <legend className="px-1 text-xs font-semibold text-muted">Credential {index + 1}</legend>
+                                        <div className="grid gap-3 sm:grid-cols-2">
+                                        {Object.entries({ label: 'Credential label', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Optional notes' }).map(([name, label]) => (
                                             <Field key={name} id={account.key + name} label={label} required={name === 'label'}
                                                 type={name === 'password' ? 'password' : name === 'login_url' ? 'url' : 'text'} value={account[name] ?? ''}
                                                 onChange={(event) => setForm({ ...form, accounts: form.accounts.map(item => item.key === account.key ? { ...item, [name]: event.target.value } : item) })} />
                                         ))}
+                                        <Field label="Module / panel"><select value={account.module || ''} onChange={(event) => setForm({ ...form, accounts: form.accounts.map(item => item.key === account.key ? { ...item, module: event.target.value } : item) })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="">General access</option>{form.testing_modules.map((module) => <option key={module} value={module}>{module}</option>)}</select></Field>
+                                        </div>
                                         <Button type="button" variant="ghost" onClick={() => setForm({ ...form, accounts: form.accounts.filter(item => item.key !== account.key) })}>Remove account</Button>
                                     </fieldset>
                                 ))}
