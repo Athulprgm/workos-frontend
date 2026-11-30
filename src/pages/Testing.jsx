@@ -119,6 +119,7 @@ export default function Testing() {
     const [accessProjectIds, setAccessProjectIds] = useState([]);
     const [exporting, setExporting] = useState(false);
     const [googleSheetModal, setGoogleSheetModal] = useState(false);
+    const selectedProject = projects.find((project) => String(project.id) === String(projectId)) || projects[0];
 
     const loadProjects = useCallback(async () => {
         setProjectsLoading(true);
@@ -786,6 +787,47 @@ export default function Testing() {
 
             {tab === 'bugs' && (
                 <>
+                    {isTester && selectedProject && (
+                        <Card title="Project tester handoff" description={`Access details and instructions for ${selectedProject.name}.`}>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {selectedProject.testing_url && (
+                                    <a href={selectedProject.testing_url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 text-xs font-semibold text-accent hover:border-accent/40">
+                                        <span className="truncate">Open test application</span><ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                    </a>
+                                )}
+                                {selectedProject.testing_base_url && (
+                                    <div className="rounded-xl border border-line bg-surface-subtle/60 px-3 py-3">
+                                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">Base / API URL</p>
+                                        <a href={selectedProject.testing_base_url} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-accent hover:underline">{selectedProject.testing_base_url}</a>
+                                    </div>
+                                )}
+                                {(selectedProject.testing_credentials?.username || selectedProject.testing_credentials?.password) && (
+                                    <div className="rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 sm:col-span-2">
+                                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Test account credentials</p>
+                                        <div className="grid gap-2 text-xs sm:grid-cols-2">
+                                            {selectedProject.testing_credentials.username && <p><span className="text-muted">Username: </span><code className="break-all text-ink">{selectedProject.testing_credentials.username}</code></p>}
+                                            {selectedProject.testing_credentials.password && <p><span className="text-muted">Password: </span><code className="break-all text-ink">{selectedProject.testing_credentials.password}</code></p>}
+                                        </div>
+                                    </div>
+                                )}
+                                {selectedProject.testing_modules?.length > 0 && (
+                                    <div className="sm:col-span-2">
+                                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Modules in scope</p>
+                                        <div className="flex flex-wrap gap-1.5">{selectedProject.testing_modules.map((module) => <Badge key={module} tone="soft">{module}</Badge>)}</div>
+                                    </div>
+                                )}
+                                {selectedProject.testing_notes && (
+                                    <div className="rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 sm:col-span-2">
+                                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">Build notes & instructions</p>
+                                        <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink">{selectedProject.testing_notes}</p>
+                                    </div>
+                                )}
+                                {!selectedProject.testing_url && !selectedProject.testing_base_url && !selectedProject.testing_credentials?.username && !selectedProject.testing_credentials?.password && !selectedProject.testing_modules?.length && !selectedProject.testing_notes && (
+                                    <p className="text-xs text-muted sm:col-span-2">No handoff details have been added for this project yet.</p>
+                                )}
+                            </div>
+                        </Card>
+                    )}
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                         <Stat label="Total bugs" value={stats?.total ?? '—'} hint={`${stats?.projects ?? 0} project(s)`} />
                         <Stat label="Open" value={stats?.open ?? '—'} hint={`${stats?.by_status?.in_progress ?? 0} in progress`} tone="soft" />

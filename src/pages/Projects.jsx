@@ -76,6 +76,12 @@ export default function Projects() {
         start_date: '',
         due_at: '',
         notes: '',
+        testing_url: '',
+        testing_base_url: '',
+        testing_modules: '',
+        testing_username: '',
+        testing_password: '',
+        testing_notes: '',
     });
     const [saving, setSaving] = useState(false);
 
@@ -119,6 +125,12 @@ export default function Projects() {
             start_date: new Date().toISOString().split('T')[0],
             due_at: '',
             notes: '',
+            testing_url: '',
+            testing_base_url: '',
+            testing_modules: '',
+            testing_username: '',
+            testing_password: '',
+            testing_notes: '',
         });
         setShowModal(true);
     };
@@ -135,6 +147,12 @@ export default function Projects() {
             start_date: p.start_date ? p.start_date.split('T')[0] : '',
             due_at: p.due_at ? p.due_at.split('T')[0] : '',
             notes: p.notes || '',
+            testing_url: p.testing_url || '',
+            testing_base_url: p.testing_base_url || '',
+            testing_modules: Array.isArray(p.testing_modules) ? p.testing_modules.join(', ') : '',
+            testing_username: p.testing_credentials?.username || '',
+            testing_password: p.testing_credentials?.password || '',
+            testing_notes: p.testing_notes || '',
         });
         setShowModal(true);
     };
@@ -160,6 +178,11 @@ export default function Projects() {
                 start_date: form.start_date || null,
                 due_at: form.due_at || null,
                 notes: form.notes || null,
+                testing_url: form.testing_url.trim() || null,
+                testing_base_url: form.testing_base_url.trim() || null,
+                testing_modules: form.testing_modules.split(',').map((module) => module.trim()).filter(Boolean),
+                testing_credentials: { username: form.testing_username || null, password: form.testing_password || null },
+                testing_notes: form.testing_notes || null,
             };
 
             if (editingProject) {
@@ -502,7 +525,7 @@ export default function Projects() {
             {/* Modal for Project Create / Edit */}
             {showModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
-                    <div className="w-full max-w-lg rounded-xl border border-line bg-panel p-6 shadow-2xl">
+                    <div className="w-full max-w-2xl rounded-xl border border-line bg-panel p-6 shadow-2xl">
                         <h2 className="text-base font-bold text-ink-bright">
                             {editingProject ? `Edit "${editingProject.name}"` : 'Create Software Project'}
                         </h2>
@@ -605,6 +628,32 @@ export default function Projects() {
                                 value={form.description}
                                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                             />
+
+                            <div className="space-y-3 rounded-xl border border-line bg-surface-subtle/60 p-4">
+                                <div>
+                                    <h3 className="text-xs font-bold text-ink-bright">Tester handoff</h3>
+                                    <p className="mt-1 text-[11px] text-muted">These details appear only in the Testing area for testers assigned to this project. Login credentials are encrypted at rest.</p>
+                                </div>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field label="Test app link">
+                                        <input type="url" placeholder="https://staging.example.com" value={form.testing_url} onChange={(e) => setForm({ ...form, testing_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                    </Field>
+                                    <Field label="Base / API URL">
+                                        <input type="url" placeholder="https://api-staging.example.com" value={form.testing_base_url} onChange={(e) => setForm({ ...form, testing_base_url: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                    </Field>
+                                    <Field label="Modules to test">
+                                        <input type="text" placeholder="Login, Dashboard, Checkout" value={form.testing_modules} onChange={(e) => setForm({ ...form, testing_modules: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                    </Field>
+                                    <Field label="Tester login username / email">
+                                        <input type="text" autoComplete="off" value={form.testing_username} onChange={(e) => setForm({ ...form, testing_username: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                    </Field>
+                                    <Field label="Tester login password">
+                                        <input type="password" autoComplete="new-password" value={form.testing_password} onChange={(e) => setForm({ ...form, testing_password: e.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none" />
+                                    </Field>
+                                </div>
+                                <Textarea label="Project notes" rows={2} placeholder="General context or extra notes..." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                                <Textarea label="Handoff notes" rows={3} placeholder="Build/version, test data, known limitations, or extra instructions..." value={form.testing_notes} onChange={(e) => setForm({ ...form, testing_notes: e.target.value })} />
+                            </div>
 
                             <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-4">
                                 <Button

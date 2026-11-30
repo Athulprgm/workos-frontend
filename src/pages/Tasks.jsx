@@ -108,19 +108,26 @@ export default function Tasks() {
                 per_page: 100,
             };
 
-            const [tasksRes, projectsRes] = await Promise.all([
-                api.tasks.list(params),
-                api.projects.list({ workspace_id: currentWorkspaceId }),
-            ]);
+            const projectsRes = await api.projects.list({ workspace_id: currentWorkspaceId });
+            const availableProjects = projectsRes.data || [];
+            setProjects(availableProjects);
 
+            if (projectFilter && !availableProjects.some((project) => String(project.id) === String(projectFilter))) {
+                const nextSearchParams = new URLSearchParams(searchParams);
+                nextSearchParams.delete('project_id');
+                setSearchParams(nextSearchParams, { replace: true });
+                setProjectFilter('');
+                return;
+            }
+
+            const tasksRes = await api.tasks.list(params);
             setTasks(tasksRes.data || []);
-            setProjects(projectsRes.data || []);
         } catch (err) {
             setListError(err.message || 'Failed to load task queue.');
         } finally {
             setLoading(false);
         }
-    }, [currentWorkspaceId, projectFilter, statusFilter, priorityFilter, activeTab, searchQuery]);
+    }, [currentWorkspaceId, projectFilter, statusFilter, priorityFilter, activeTab, searchQuery, searchParams, setSearchParams]);
 
     useEffect(() => {
         loadData();
