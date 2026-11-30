@@ -956,15 +956,15 @@ export default function Testing() {
                                 />
                             ) : (
                                 <TableContainer>
-                                    <Table className="min-w-[1220px]">
+                                    <Table className="min-w-[1600px] table-fixed">
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead className="whitespace-nowrap">Bug ID</TableHead>
                                                 <TableHead>No.</TableHead>
                                                 <TableHead>Project</TableHead>
                                                 <TableHead>Module</TableHead>
-                                                <TableHead>Bug title</TableHead>
-                                                <TableHead>Bug details</TableHead>
+                                                <TableHead className="w-[240px]">Bug title</TableHead>
+                                                <TableHead className="w-[280px]">Bug details</TableHead>
                                                 <TableHead>Priority</TableHead>
                                                 <TableHead>Status</TableHead>
                                                 <TableHead>Screenshot</TableHead>
@@ -983,17 +983,19 @@ export default function Testing() {
                                                         <TableCell className="font-mono text-muted">{bug.number}</TableCell>
                                                         <TableCell className="text-ink">{bug.project?.name || '—'}</TableCell>
                                                         <TableCell className="max-w-[140px] truncate text-muted">{bug.module || '—'}</TableCell>
-                                                        <TableCell className="max-w-[220px]">
-                                                            <button type="button" onClick={() => setViewingBug(bug)} className="truncate text-left font-semibold text-ink-bright hover:text-accent cursor-pointer">
+                                                        <TableCell className="w-[240px] max-w-[240px] overflow-hidden">
+                                                            <div className="flex min-w-0 items-center gap-2">
+                                                            <button type="button" title={bug.title} onClick={() => setViewingBug(bug)} className="block min-w-0 flex-1 truncate text-left font-semibold text-ink-bright hover:text-accent cursor-pointer">
                                                                 {bug.title}
                                                             </button>
                                                             {bug.validated && (
-                                                                <span className="ml-2 inline-flex align-middle text-emerald-600" title="Validated">
+                                                                <span className="inline-flex shrink-0 align-middle text-emerald-600" title="Validated">
                                                                     <CheckCircle2 className="h-3.5 w-3.5" />
                                                                 </span>
                                                             )}
+                                                            </div>
                                                         </TableCell>
-                                                        <TableCell className="max-w-[220px] truncate text-muted">{bug.details || '—'}</TableCell>
+                                                        <TableCell className="w-[280px] max-w-[280px] overflow-hidden text-muted"><div className="truncate" title={bug.details || ''}>{bug.details || 'No details'}</div></TableCell>
                                                         <TableCell><Badge tone={PRIORITY_TONES[bug.priority] || 'neutral'}>{humanise(bug.priority)}</Badge></TableCell>
                                                         <TableCell><Badge tone={STATUS_TONES[bug.status] || 'neutral'}>{humanise(bug.status)}</Badge></TableCell>
                                                         <TableCell>
