@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Clipboard, ExternalLink, Eye, EyeOff, ShieldCheck, TestTube } from 'lucide-react';
+import { ArrowLeft, Clipboard, ExternalLink, Eye, EyeOff, Pencil, ShieldCheck, TestTube, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Badge, Button, Card, EmptyState, Field, Spinner, Textarea } from '../components/ui';
+import { Badge, Button, Card, EmptyState, Field, Modal, Spinner, Textarea } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { isTester } from '../lib/roles';
 import { toast } from '../components/Toast';
+import { useConfirm } from '../components/ConfirmModal';
 
 const STATES = ['not_tested', 'testing', 'passed', 'failed', 'blocked'];
 const LABELS = { ready_for_qa: 'Ready for QA', testing: 'Testing', changes_required: 'Changes Required', ready_for_retest: 'Ready for Retest', retesting: 'Retesting', qa_passed: 'QA Passed' };
@@ -23,7 +24,12 @@ export default function TestBuilds() {
     const [statusFilter, setStatusFilter] = useState('');
     const [issueModule, setIssueModule] = useState(null);
     const [issue, setIssue] = useState({ title: '', details: '', priority: 'medium' });
+    const [editingBuild, setEditingBuild] = useState(null);
+    const [editForm, setEditForm] = useState(null);
+    const [availableTesters, setAvailableTesters] = useState([]);
+    const [savingEdit, setSavingEdit] = useState(false);
     const { user } = useAuth();
+    const confirm = useConfirm();
     const testerMode = isTester(user);
 
     const loadList = useCallback(async () => {
@@ -100,7 +106,86 @@ export default function TestBuilds() {
         catch { toast.error('Clipboard access is unavailable.'); }
     }
 
+    async function startEdit(item) {
+        setEditingBuild(item);
+        setAvailableTesters([]);
+        setEditForm({
+            version: item.version || '',
+            environment: item.environment || 'staging',
+            priority: item.priority || 'medium',
+            due_date: item.due_date || '',
+            tester_id: item.tester?.id ? String(item.tester.id) : '',
+            testing_url: item.links?.[0]?.url || '',
+            instructions: item.instructions || '',
+            release_notes: item.release_notes || '',
+            changes: item.changes || '',
+            known_issues: item.known_issues || '',
+        });
+        try {
+            const response = await api.testing.testers(item.project_id);
+            setAvailableTesters(response.data || []);
+        } catch (error) {
+            setAvailableTesters([]);
+            toast.error(error.message || 'Could not load testers for this project.');
+        }
+    }
+
+    async function saveBuild(event) {
+        event.preventDefault();
+        if (!editingBuild || !editForm) return;
+        setSavingEdit(true);
+        try {
+            const links = (editingBuild.links || []).map((link, index) => index === 0
+                ? { ...link, name: link.name || 'Application', type: link.type || 'website', url: editForm.testing_url.trim() }
+                : link);
+            if (!links.length) links.push({ name: 'Application', type: 'website', url: editForm.testing_url.trim() });
+            const response = await api.testing.builds.update(editingBuild.id, {
+                version: editForm.version.trim(),
+                environment: editForm.environment,
+                priority: editForm.priority,
+                due_date: editForm.due_date || null,
+                tester_id: editForm.tester_id ? Number(editForm.tester_id) : null,
+                links,
+                instructions: editForm.instructions.trim(),
+                release_notes: editForm.release_notes || null,
+                changes: editForm.changes || null,
+                known_issues: editForm.known_issues || null,
+            });
+            setBuilds((current) => current.map((item) => item.id === editingBuild.id ? response.data : item));
+            if (build?.id === editingBuild.id) setBuild(response.data);
+            setEditingBuild(null);
+            setEditForm(null);
+            toast.success('Test build updated.');
+        } catch (error) {
+            toast.error(error.message || 'Could not update this test build.');
+        } finally {
+            setSavingEdit(false);
+        }
+    }
+
+    async function deleteBuild(item) {
+        const ok = await confirm({
+            title: 'Delete Test Build',
+            message: `Permanently delete ${item.project?.name || 'this project'} build ${item.version}?`,
+            confirmText: 'Delete Build',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+            await api.testing.builds.remove(item.id);
+            setBuilds((current) => current.filter((buildItem) => buildItem.id !== item.id));
+            if (build?.id === item.id) {
+                setBuild(null);
+                setSearchParams({});
+            }
+            toast.success('Test build deleted.');
+        } catch (error) {
+            toast.error(error.message || 'Could not delete this test build.');
+        }
+    }
+
     const statusTone = (status) => status === 'qa_passed' || status === 'passed' ? 'success' : ['changes_required', 'failed', 'blocked'].includes(status) ? 'danger' : 'warning';
+    const visibleBuilds = builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.trim().toLowerCase()));
 
     return <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -108,9 +193,20 @@ export default function TestBuilds() {
             {!build && <Button variant="secondary" size="sm" onClick={loadList}>Refresh</Button>}
         </div>
         {loading && <div className="flex justify-center py-12"><Spinner /></div>}
-        {!loading && !build && <><div className="flex flex-wrap gap-2"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search project or build" className="min-w-48 flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink"><option value="">All statuses</option>{Object.entries(LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></div>{!testerMode && projects.length > 0 && <Card title="Completed projects" subtitle="These projects are ready to send to QA." className="p-4"><div className="divide-y divide-line/60">{projects.map((project) => <div key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="text-sm font-semibold text-ink-bright">{project.name}</p><p className="text-xs text-muted">{project.status === 'ready_for_delivery' ? 'Ready for Delivery' : 'Completed'}</p></div><Link to="/projects/testing-handoffs" className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-accent hover:border-accent/50">Prepare QA build</Link></div>)}</div></Card>}<div className="grid gap-3">{builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.toLowerCase())).length === 0 ? <EmptyState title="No test builds found" description="Choose a completed project above to prepare its first QA build." /> : builds.filter((item) => (!statusFilter || item.status === statusFilter) && `${item.project?.name} ${item.version}`.toLowerCase().includes(search.toLowerCase())).map((item) => <button key={item.id} onClick={() => openBuild(item.id)} className="rounded-2xl border border-line bg-panel p-4 text-left transition hover:border-accent/50">
-            <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-bold text-ink-bright">{item.project?.name} <span className="text-muted">·</span> {item.version}</p><p className="mt-1 text-xs text-muted">{item.environment.replace('_', ' ')} · {item.tester?.name || 'Unassigned'} · {item.sent_at ? new Date(item.sent_at).toLocaleDateString() : '—'}</p></div><Badge tone={statusTone(item.status)}>{LABELS[item.status] || item.status}</Badge></div>
-        </button>)}</div></>}
+        {!loading && !build && <>
+            <div className="flex flex-wrap gap-2">
+                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search project or build" className="min-w-48 flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink" />
+                <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink"><option value="">All statuses</option>{Object.entries(LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+            </div>
+            {!testerMode && projects.length > 0 && <Card title="Completed projects" subtitle="These projects are ready to send to QA." className="p-4"><div className="divide-y divide-line/60">{projects.map((project) => <div key={project.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="text-sm font-semibold text-ink-bright">{project.name}</p><p className="text-xs text-muted">{project.status === 'ready_for_delivery' ? 'Ready for Delivery' : 'Completed'}</p></div><Link to="/projects/testing-handoffs" className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-accent hover:border-accent/50">Prepare QA build</Link></div>)}</div></Card>}
+            {visibleBuilds.length === 0 ? <EmptyState title="No test builds found" description="Choose a completed project above to prepare its first QA build." /> : <div className="grid gap-3">{visibleBuilds.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-4 transition hover:border-accent/50">
+                <button type="button" onClick={() => openBuild(item.id)} className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 text-left">
+                    <div><p className="text-sm font-bold text-ink-bright">{item.project?.name} / {item.version}</p><p className="mt-1 text-xs text-muted">{item.environment.replace('_', ' ')} / {item.tester?.name || 'Unassigned'} / {item.sent_at ? new Date(item.sent_at).toLocaleDateString() : '-'}</p></div>
+                    <Badge tone={statusTone(item.status)}>{LABELS[item.status] || item.status}</Badge>
+                </button>
+                {!testerMode && <div className="flex shrink-0 gap-2"><Button size="sm" variant="secondary" onClick={() => startEdit(item)}><Pencil className="h-3.5 w-3.5" /> Edit</Button><Button size="sm" variant="danger" onClick={() => deleteBuild(item)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></div>}
+            </div>)}</div>}
+        </>}
         {!loading && build && <div className="space-y-4">
             <Card className="p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs text-muted">{build.project?.name}</p><h2 className="mt-1 text-lg font-bold text-ink-bright">{build.version} <span className="text-sm font-medium text-muted">· {build.environment.replace('_', ' ')}</span></h2><p className="mt-1 text-xs text-muted">Assigned to {build.tester?.name || 'Unassigned'} · Due {build.due_date || '—'}</p></div><Badge tone={statusTone(build.status)}>{LABELS[build.status] || build.status}</Badge></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-subtle"><div className="h-full rounded-full bg-accent" style={{ width: `${build.progress}%` }} /></div><p className="mt-1 text-xs text-muted">{build.passed} / {build.total} modules passed · {build.progress}%</p></Card>
             <div className="grid gap-4 lg:grid-cols-2">
@@ -127,6 +223,21 @@ export default function TestBuilds() {
             <Card className="p-4"><h3 className="font-semibold text-ink-bright">Build history</h3>{build.build_history?.length ? <ul className="mt-2 space-y-2">{build.build_history.map((item) => <li key={item.id}><button onClick={() => openBuild(item.id)} className="flex w-full items-center justify-between rounded-lg border border-line px-3 py-2 text-xs hover:border-accent"><span>{item.version} · {item.environment}</span><Badge tone={statusTone(item.status)}>{LABELS[item.status] || item.status}</Badge></button></li>)}</ul> : <p className="mt-2 text-xs text-muted">This is the first build for this project.</p>}</Card>
             <Button variant="secondary" size="sm" onClick={() => { setBuild(null); setSearchParams({}); loadList(); }}>Back to build list</Button>
         </div>}
+        <Modal isOpen={Boolean(editingBuild && editForm)} onClose={() => { setEditingBuild(null); setEditForm(null); }} title={editingBuild ? "Edit QA build - " + editingBuild.version : "Edit QA build"}>
+            {editForm && <form onSubmit={saveBuild} className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Version / build"><input required maxLength={80} value={editForm.version} onChange={(event) => setEditForm({ ...editForm, version: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
+                    <Field label="Environment"><select value={editForm.environment} onChange={(event) => setEditForm({ ...editForm, environment: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="developer">Developer</option><option value="staging">Staging</option><option value="uat">UAT</option><option value="live">Live</option><option value="production">Production</option><option value="production_like">Production-like</option><option value="other">Other</option></select></Field>
+                    <Field label="Priority"><select value={editForm.priority} onChange={(event) => setEditForm({ ...editForm, priority: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></Field>
+                    <Field label="Due date"><input type="date" value={editForm.due_date} onChange={(event) => setEditForm({ ...editForm, due_date: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
+                    <Field label="Assigned tester"><select value={editForm.tester_id} onChange={(event) => setEditForm({ ...editForm, tester_id: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink"><option value="">Unassigned</option>{availableTesters.map((tester) => <option key={tester.id} value={tester.id}>{tester.name} ({tester.email})</option>)}</select></Field>
+                    <Field label="Test link"><input required type="url" value={editForm.testing_url} onChange={(event) => setEditForm({ ...editForm, testing_url: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field>
+                </div>
+                <Textarea label="Testing instructions" required rows={4} value={editForm.instructions} onChange={(event) => setEditForm({ ...editForm, instructions: event.target.value })} />
+                <div className="grid gap-3 sm:grid-cols-2"><Textarea label="Release notes" rows={3} value={editForm.release_notes} onChange={(event) => setEditForm({ ...editForm, release_notes: event.target.value })} /><Textarea label="What changed?" rows={3} value={editForm.changes} onChange={(event) => setEditForm({ ...editForm, changes: event.target.value })} /><Textarea label="Known issues" rows={3} value={editForm.known_issues} onChange={(event) => setEditForm({ ...editForm, known_issues: event.target.value })} /></div>
+                <div className="flex justify-end gap-2 border-t border-line pt-3"><Button type="button" variant="secondary" onClick={() => { setEditingBuild(null); setEditForm(null); }}>Cancel</Button><Button type="submit" loading={savingEdit}>Save changes</Button></div>
+            </form>}
+        </Modal>
         {issueModule && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><form onSubmit={reportIssue} className="w-full max-w-lg space-y-3 rounded-2xl border border-line bg-panel p-5"><h3 className="font-bold text-ink-bright">Report issue · {issueModule}</h3><Field label="Title"><input required value={issue.title} onChange={(event) => setIssue({ ...issue, title: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" /></Field><Textarea label="Description and reproduction steps" required rows={5} value={issue.details} onChange={(event) => setIssue({ ...issue, details: event.target.value })} /><Field label="Priority"><select value={issue.priority} onChange={(event) => setIssue({ ...issue, priority: event.target.value })} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></Field><Field label="Screenshot"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => setIssue({ ...issue, screenshot: event.target.files?.[0] || null })} className="text-xs" /></Field><div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setIssueModule(null)}>Cancel</Button><Button type="submit">Submit issue</Button></div></form></div>}
     </div>;
 }

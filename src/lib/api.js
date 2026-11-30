@@ -184,6 +184,8 @@ export const api = {
         builds: {
             list: (params) => request(`/testing/builds${buildQuery(params)}`),
             get: (id) => request(`/test-builds/${id}`),
+            update: (id, body) => request(`/test-builds/${id}`, { method: 'PATCH', body }),
+            remove: (id) => request(`/test-builds/${id}`, { method: 'DELETE' }),
             credentials: (id) => request(`/test-builds/${id}/credentials`),
             updateModule: (id, module, body) => request(`/test-builds/${id}/modules/${encodeURIComponent(module)}`, { method: 'PATCH', body }),
             pass: (id, body) => request(`/test-builds/${id}/pass`, { method: 'POST', body }),
