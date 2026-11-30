@@ -590,16 +590,19 @@ export default function Projects() {
 
             {/* Modal for Project Create / Edit */}
             {showModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
-                    <div className="max-h-[90vh] overflow-y-auto w-full max-w-2xl rounded-xl border border-line bg-panel p-6 shadow-2xl">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs animate-fade-in sm:p-5">
+                    <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-line bg-panel shadow-2xl">
+                        <div className="shrink-0 border-b border-line/70 px-5 py-4 sm:px-6">
                         <h2 className="text-base font-bold text-ink-bright">
                             {handoff ? `Send to testing: ${editingProject.name}` : editingProject ? `Edit "${editingProject.name}"` : 'Create Software Project'}
                         </h2>
                         <p className="mt-1 text-xs text-muted">
                             {handoff ? 'Publish these details to assigned testers. Manage assignments in Testing > Tester access.' : 'Define project scope, company workspace, technology stack, and milestones.'}
                         </p>
+                        </div>
 
-                        <form onSubmit={handleSave} className="mt-4 space-y-3.5">
+                        <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                            <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4 sm:px-6">
                             {!handoff && <>
                             <Field label="Project Name">
                                 <input
@@ -714,7 +717,7 @@ export default function Projects() {
                                     </Field>
                                 </div>
                                 <div className="space-y-3">
-                                    <div className="flex items-center justify-between gap-3"><div><h4 className="text-xs font-semibold text-ink-bright">Modules and credentials</h4><p className="mt-1 text-[11px] text-muted">Keep each module’s test accounts together. You can add more than one account per module.</p></div><Button type="button" variant="secondary" disabled={form.testing_modules.length >= 100} onClick={addModule}>+ Add module</Button></div>
+                                    <div className="flex items-center justify-between gap-3"><div className="min-w-0"><h4 className="text-xs font-semibold text-ink-bright">Modules and credentials</h4><p className="mt-1 text-[11px] text-muted">Keep each module’s test accounts together. You can add more than one account per module.</p></div><Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap" disabled={form.testing_modules.length >= 100} onClick={addModule}>+ Add module</Button></div>
                                     {!form.testing_modules.length && <p className="rounded-lg border border-dashed border-line p-4 text-xs text-muted">No modules added yet. Add a module to enter its testing credentials.</p>}
                                     {form.testing_modules.map((module, moduleIndex) => <section key={`${module}-${moduleIndex}`} className="space-y-3 rounded-xl border border-line bg-panel/50 p-4">
                                         <div className="flex items-end gap-2"><Field label={`Module ${moduleIndex + 1}`}><input value={module} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, testing_modules: current.testing_modules.map((item, index) => index === moduleIndex ? name : item), accounts: current.accounts.map((account) => account.module === module ? { ...account, module: name } : account) })); }} placeholder="e.g. Admin dashboard" className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field><Button type="button" variant="ghost" onClick={() => setForm((current) => ({ ...current, testing_modules: current.testing_modules.filter((_, index) => index !== moduleIndex), accounts: current.accounts.map((account) => account.module === module ? { ...account, module: '' } : account) }))}>Remove module</Button></div>
@@ -729,7 +732,8 @@ export default function Projects() {
                             </div>
 
                             }
-                            <div className="mt-5 flex items-center justify-end gap-2 border-t border-line/60 pt-4">
+                            </div>
+                            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line/60 bg-panel px-5 py-3 sm:px-6">
                                 <Button
                                     type="button"
                                     variant="secondary"
