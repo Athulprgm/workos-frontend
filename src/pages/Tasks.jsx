@@ -178,7 +178,6 @@ export default function Tasks() {
 
         try {
             const payload = {
-                project_id: Number(form.project_id),
                 title: form.title.trim(),
                 description: form.description.trim() || null,
                 priority: form.priority,
@@ -195,7 +194,7 @@ export default function Tasks() {
                 await api.tasks.update(editingTask.id, payload);
                 toast.success(`Task "${form.title}" updated.`);
             } else {
-                await api.tasks.create(payload);
+                await api.tasks.create({ project_id: Number(form.project_id), ...payload });
                 toast.success(`Task "${form.title}" created.`);
             }
 
