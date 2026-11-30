@@ -494,6 +494,26 @@ export default function Testing() {
         }
     }
 
+    async function deleteInvitation(invitation) {
+        const ok = await confirm({
+            title: 'Delete Tester',
+            message: `Permanently delete ${invitation.name}'s invitation and project access?`,
+            confirmText: 'Delete Tester',
+            tone: 'danger',
+        });
+        if (!ok) return;
+
+        try {
+            await api.testing.invitations.remove(invitation.id);
+            setInvitations((current) => current.filter((item) => item.id !== invitation.id));
+            setNotice(`${invitation.name}'s tester invitation was deleted.`);
+            toast.success('Tester invitation deleted.');
+        } catch (err) {
+            setError(err.message || 'Failed to delete the tester invitation.');
+            toast.error(err.message || 'Failed to delete the tester invitation.');
+        }
+    }
+
     function openAccessEditor(invitation) {
         setEditingAccess(invitation);
         setAccessProjectIds((invitation.project_ids || []).map(Number));
@@ -1102,6 +1122,7 @@ export default function Testing() {
                                                             <Button size="sm" variant="danger" onClick={() => revokeInvitation(invitation)} className="px-2 py-1">Revoke</Button>
                                                         </>
                                                     )}
+                                                    <Button size="sm" variant="danger" onClick={() => deleteInvitation(invitation)} className="px-2 py-1" title="Permanently delete tester"><Trash2 className="h-3.5 w-3.5" /> Delete</Button>
                                                 </div>
                                             </TableCell>
                                         </TableRow>
