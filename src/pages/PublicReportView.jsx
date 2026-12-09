@@ -248,7 +248,7 @@ export default function PublicReportView() {
     };
 
     return (
-        <div className="min-h-screen bg-surface text-ink font-sans antialiased selection:bg-accent/35 selection:text-ink-bright print:bg-white print:text-black print:p-0">
+        <div className="min-h-screen overflow-x-clip bg-surface text-ink font-sans antialiased selection:bg-accent/35 selection:text-ink-bright print:bg-white print:text-black print:p-0">
             <PublicReportHeader
                 viewMode={viewMode}
                 onSwitchDirectory={handleBackToDirectory}
@@ -261,7 +261,7 @@ export default function PublicReportView() {
 
             {/* Error Alert Banner */}
             {error && (
-                <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-5 print:hidden">
+                <div className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5 print:hidden">
                     <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
@@ -278,7 +278,7 @@ export default function PublicReportView() {
                 </div>
             )}
 
-            <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-20 print:max-w-none print:p-0">
+            <main className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8 pb-28 sm:pb-20 print:max-w-none print:p-0">
                 {viewMode === 'table' ? (
                     <PublicReportDirectory
                         reports={reports}

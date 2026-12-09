@@ -24,14 +24,14 @@ export default function PublicReportHeader({
     onToggleTheme,
 }) {
     return (
-        <header className="sticky top-0 z-30 border-b border-line/70 bg-panel/80 backdrop-blur-xl print:hidden">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 border-b border-line/70 bg-panel/85 backdrop-blur-xl pt-safe print:hidden">
+            <div className="mx-auto max-w-7xl px-3.5 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
                 {/* Left: Brand & Portal Context */}
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                     <Link
                         to="/reports/public"
                         onClick={onSwitchDirectory}
-                        className="flex items-center gap-2.5 text-ink-bright hover:opacity-90 transition-opacity shrink-0 group"
+                        className="flex items-center gap-2 text-ink-bright hover:opacity-90 transition-opacity shrink-0 group"
                         title="WorkOS Public Deliverables Portal"
                     >
                         <WorkOSLogoMark />
@@ -39,8 +39,8 @@ export default function PublicReportHeader({
                             <span className="font-extrabold text-sm tracking-tight text-ink-bright">
                                 WorkOS
                             </span>
-                            <span className="text-[10px] font-semibold text-muted tracking-wide uppercase mt-0.5">
-                                Client Portal
+                            <span className="text-[9.5px] sm:text-[10px] font-semibold text-muted tracking-wide uppercase mt-0.5">
+                                Reports
                             </span>
                         </div>
                     </Link>
@@ -65,27 +65,28 @@ export default function PublicReportHeader({
                 </div>
 
                 {/* Right: View Switcher & Utilities */}
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     {/* Directory / Document Pill Switcher */}
                     <div
                         role="tablist"
                         aria-label="Report view mode"
-                        className="inline-flex items-center rounded-full border border-line bg-surface-subtle/80 p-1 text-xs"
+                        className="inline-flex items-center rounded-full border border-line bg-surface-subtle/85 p-0.5 sm:p-1 text-xs"
                     >
                         <button
                             type="button"
                             role="tab"
                             aria-selected={viewMode === 'table'}
                             onClick={onSwitchDirectory}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-all ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-full text-[11.5px] sm:text-xs font-semibold cursor-pointer transition-all min-h-[32px] ${
                                 viewMode === 'table'
                                     ? 'bg-panel text-ink-bright shadow-xs'
                                     : 'text-muted hover:text-ink-bright'
                             }`}
                             title="Browse all published reports"
                         >
-                            <LayoutGrid className="h-3.5 w-3.5" />
-                            <span className="hidden xs:inline">Directory</span>
+                            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+                            <span className="sm:hidden">List</span>
+                            <span className="hidden sm:inline">Directory</span>
                         </button>
                         <button
                             type="button"
@@ -93,23 +94,24 @@ export default function PublicReportHeader({
                             aria-selected={viewMode === 'document'}
                             disabled={!canViewDocument}
                             onClick={onSwitchDocument}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-1 rounded-full text-[11.5px] sm:text-xs font-semibold cursor-pointer transition-all min-h-[32px] disabled:opacity-40 disabled:cursor-not-allowed ${
                                 viewMode === 'document'
                                     ? 'bg-[#111317] text-white dark:bg-[#d8f95a] dark:text-[#111317] shadow-xs'
                                     : 'text-muted hover:text-ink-bright'
                             }`}
                             title="Read formatted report document"
                         >
-                            <FileText className="h-3.5 w-3.5" />
-                            <span className="hidden xs:inline">Document</span>
+                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                            <span className="sm:hidden">Report</span>
+                            <span className="hidden sm:inline">Document</span>
                         </button>
                     </div>
 
-                    {/* Print / PDF */}
+                    {/* Print / PDF (desktop/tablet; on mobile it lives in bottom dock) */}
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="inline-flex items-center justify-center h-9 w-9 sm:w-auto sm:px-3 gap-1.5 rounded-full border border-line bg-panel hover:bg-panel-hover hover:border-line-strong text-xs font-semibold text-ink cursor-pointer transition-all shadow-2xs"
+                        className="hidden sm:inline-flex items-center justify-center h-9 px-3 gap-1.5 rounded-full border border-line bg-panel hover:bg-panel-hover hover:border-line-strong text-xs font-semibold text-ink cursor-pointer transition-all shadow-2xs"
                         title="Print or save as PDF"
                     >
                         <Printer className="h-3.5 w-3.5 text-muted" />
@@ -130,7 +132,7 @@ export default function PublicReportHeader({
                     {/* Subtle Staff Sign In */}
                     <Link
                         to="/login"
-                        className="hidden sm:inline-flex items-center gap-1 h-9 px-3.5 rounded-full border border-line bg-surface-subtle/60 hover:bg-panel text-xs font-semibold text-ink hover:text-ink-bright transition-all"
+                        className="hidden md:inline-flex items-center gap-1 h-9 px-3.5 rounded-full border border-line bg-surface-subtle/60 hover:bg-panel text-xs font-semibold text-ink hover:text-ink-bright transition-all"
                     >
                         <span>Staff</span>
                         <ArrowUpRight className="h-3.5 w-3.5 text-muted" />
