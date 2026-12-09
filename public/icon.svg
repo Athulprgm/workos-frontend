@@ -1,38 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#030712"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
-    <linearGradient id="ribbon1" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#67E8F9"/>
-      <stop offset="100%" stop-color="#6366F1"/>
-    </linearGradient>
-    <linearGradient id="ribbon2" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#A78BFA"/>
-      <stop offset="100%" stop-color="#2DD4BF"/>
-    </linearGradient>
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="16" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-  </defs>
-  <!-- Background squircle -->
-  <rect width="512" height="512" rx="128" fill="url(#bg)"/>
-  <rect width="510" height="510" x="1" y="1" rx="127" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
-  
-  <!-- Juju Flow Luminous Ribbons -->
-  <g filter="url(#glow)">
-    <!-- Outer wave ribbon -->
-    <path d="M128,256 C140,160 220,130 256,190 C292,250 372,220 384,320 C396,420 316,450 280,390 C244,330 164,360 128,256 Z" 
-          fill="none" stroke="url(#ribbon1)" stroke-width="20" stroke-linecap="round" opacity="0.9"/>
-    
-    <!-- Intersecting harmonic ribbon -->
-    <path d="M180,180 C260,150 340,210 330,290 C320,370 240,330 210,260 C180,190 120,210 180,180 Z" 
-          fill="none" stroke="url(#ribbon2)" stroke-width="16" stroke-linecap="round" opacity="0.85"/>
-
-    <!-- Radiant Core -->
-    <circle cx="256" cy="256" r="14" fill="#FFFFFF"/>
-    <circle cx="256" cy="256" r="32" fill="#67E8F9" opacity="0.4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="128" fill="#05070e"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="60">
+    <path d="M112 202 180 330" stroke="#fff"/>
+    <path d="M234 202 304 330" stroke="#fff"/>
+    <path d="m304 330 96-132" stroke="#caff27"/>
   </g>
 </svg>

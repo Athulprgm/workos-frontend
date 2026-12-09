@@ -23,7 +23,6 @@ import {
     Mail,
     Sun,
     Moon,
-    Command,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
@@ -61,11 +60,7 @@ const NAV_SECTIONS = [
 
 function BrandMark({ className = 'h-9 w-9' }) {
     return (
-        <span
-            className={`${className} inline-grid shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#fbffa3] via-[#d8f95a] to-[#a8d94f] shadow-sm ring-1 ring-black/10 dark:ring-white/10`}
-        >
-            <Command className="h-4 w-4 text-[#111317]" strokeWidth={2.75} />
-        </span>
+        <img src="/icon.svg" alt="" aria-hidden="true" className={`${className} shrink-0 rounded-xl object-cover shadow-sm`} />
     );
 }
 
