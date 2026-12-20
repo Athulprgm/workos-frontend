@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
@@ -19,7 +19,12 @@ export default function Login() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const [portal, setPortal] = useState(() => new URLSearchParams(window.location.search).get('portal') === 'tester' ? 'tester' : 'team');
+    const requestedPortal = new URLSearchParams(location.search).get('portal') === 'tester' ? 'tester' : 'team';
+    const [portal, setPortal] = useState(requestedPortal);
+
+    useEffect(() => {
+        setPortal(requestedPortal);
+    }, [requestedPortal]);
     const [form, setForm] = useState(EMPTY_FORM);
     const [errors, setErrors] = useState({});
     const [message, setMessage] = useState(null);
@@ -107,9 +112,7 @@ export default function Login() {
 
             <div className="relative z-10 w-full max-w-sm animate-fade-in">
                 <div className="mb-6 text-center">
-                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#d8f95a] text-[#111317] font-extrabold text-lg shadow-sm">
-                        W
-                    </div>
+                    <img src="/icon.svg" alt="" aria-hidden="true" className="mx-auto mb-3 h-12 w-12 rounded-2xl shadow-sm" />
                     <h1 className="text-xl font-extrabold tracking-tight text-ink-bright">WorkOS</h1>
                     <p className="mt-1 text-xs text-muted">
                         {isTesterPortal

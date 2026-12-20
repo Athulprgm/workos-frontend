@@ -192,6 +192,7 @@ export const api = {
         },
         testers: (projectId) => request(`/testing/testers${buildQuery({ project_id: projectId })}`),
         projects: () => request('/testing/projects'),
+        projectCredentials: (projectId) => request(`/testing/projects/${projectId}/credentials`),
         stats: (params) => request(`/testing/bugs/stats${buildQuery(params)}`),
         bugs: {
             list: (params) => request(`/testing/bugs${buildQuery(params)}`),

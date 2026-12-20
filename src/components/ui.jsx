@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Search, ChevronUp, ChevronDown, Check } from 'lucide-react';
 
 const BUTTON_VARIANTS = {
@@ -86,7 +88,9 @@ export function Field({ label, id, error, hint, children, className = '', ...pro
     );
 }
 
-export function Select({ label, id, error, children, className = '', ...props }) {
+export function Select({ label, id, error, hint, children, className = '', ...props }) {
+    const describedBy = [error ? `${id}-error` : null, hint ? `${id}-hint` : null].filter(Boolean).join(' ') || undefined;
+
     return (
         <div className={`transition-colors ${className}`}>
             {label && (
@@ -99,6 +103,7 @@ export function Select({ label, id, error, children, className = '', ...props })
                     {...props}
                     id={id}
                     aria-invalid={error ? true : undefined}
+                    aria-describedby={describedBy}
                     className={`w-full appearance-none rounded-2xl border bg-panel pl-4 pr-9 py-2.5 text-sm text-ink truncate
                         focus:outline-none focus:border-line-strong focus:ring-2 focus:ring-accent/30 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${error ? 'border-danger' : 'border-line'}`}
                 >
@@ -110,7 +115,16 @@ export function Select({ label, id, error, children, className = '', ...props })
                     </svg>
                 </div>
             </div>
-            {error && <p className="mt-1 text-xs font-medium text-danger">{error}</p>}
+            {hint && !error && (
+                <p id={`${id}-hint`} className="mt-1 text-[11px] text-muted">
+                    {hint}
+                </p>
+            )}
+            {error && (
+                <p id={`${id}-error`} className="mt-1 text-xs font-medium text-danger">
+                    {error}
+                </p>
+            )}
         </div>
     );
 }
@@ -125,15 +139,17 @@ export function Stat({ label, value, hint, tone = 'neutral', trend = null, icon:
     };
 
     return (
-        <div className="rounded-2xl bg-panel p-5 shadow-[var(--card-shadow)] border border-line transition-all duration-200 hover:border-line-strong">
-            <div className="flex items-center justify-between">
+        <div className="flex h-full flex-col justify-between rounded-2xl bg-panel p-5 shadow-[var(--card-shadow)] border border-line transition-all duration-200 hover:border-line-strong">
+            <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-semibold text-muted">{label}</p>
                 {Icon ? <Icon className="h-4 w-4 text-muted shrink-0" /> : null}
             </div>
-            <p className={`mt-2 text-3xl font-extrabold tracking-tight tabular-nums ${toneStyles[tone] || toneStyles.neutral}`}>{value}</p>
-            <div className="mt-2 flex items-center justify-between gap-2">
-                {hint && <p className="text-[11px] text-muted">{hint}</p>}
-                {trend && <span className="text-[11px] font-semibold text-muted">{trend}</span>}
+            <div>
+                <p className={`mt-2 text-3xl font-extrabold tracking-tight tabular-nums ${toneStyles[tone] || toneStyles.neutral}`}>{value}</p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                    {hint && <p className="text-[11px] text-muted">{hint}</p>}
+                    {trend && <span className="text-[11px] font-semibold text-muted">{trend}</span>}
+                </div>
             </div>
         </div>
     );
@@ -142,14 +158,14 @@ export function Stat({ label, value, hint, tone = 'neutral', trend = null, icon:
 export function Card({ title, subtitle, description, actions, children, className = '' }) {
     const desc = subtitle || description;
     return (
-        <section className={`rounded-[1.75rem] bg-panel p-6 shadow-[var(--card-shadow)] border border-line ${className}`}>
+        <section className={`rounded-[1.75rem] bg-panel p-5 sm:p-6 shadow-[var(--card-shadow)] border border-line ${className}`}>
             {(title || actions) && (
-                <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
-                    <div>
+                <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4 mb-4">
+                    <div className="min-w-0 flex-1">
                         {title && <h2 className="text-lg font-extrabold tracking-tight text-ink-bright">{title}</h2>}
                         {desc && <p className="mt-0.5 text-xs text-muted">{desc}</p>}
                     </div>
-                    {actions && <div className="flex items-center gap-2">{actions}</div>}
+                    {actions && <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:shrink-0 max-w-full">{actions}</div>}
                 </div>
             )}
             {children}
@@ -184,9 +200,9 @@ const BADGE_TONES = {
     purple: 'border border-violet-500/30 bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
 };
 
-export function Badge({ tone = 'neutral', children }) {
+export function Badge({ tone = 'neutral', children, className = '' }) {
     return (
-        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${BADGE_TONES[tone] || BADGE_TONES.neutral}`}>
+        <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${BADGE_TONES[tone] || BADGE_TONES.neutral} ${className}`}>
             {children}
         </span>
     );
@@ -228,20 +244,34 @@ export function ProgressBar({ value = 0, max = 100, tone = 'accent', className =
 
 export function Tabs({ tabs, activeTab, onChange, className = '' }) {
     return (
-        <div className={`inline-flex items-center gap-1 p-1 rounded-full bg-surface-subtle border border-line ${className}`}>
+        <div
+            role="tablist"
+            className={`inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-full bg-surface-subtle border border-line ${className}`}
+        >
             {tabs.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
                     <button
                         key={tab.id}
                         type="button"
+                        role="tab"
+                        aria-selected={isActive}
                         onClick={() => onChange(tab.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full cursor-pointer transition-all ${
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-1.5 text-xs font-semibold rounded-full cursor-pointer transition-all ${
                             isActive ? 'bg-panel text-ink-bright shadow-sm' : 'text-muted hover:text-ink'
                         }`}
                     >
                         {tab.icon && <span className="shrink-0">{tab.icon}</span>}
                         <span>{tab.label}</span>
+                        {tab.badge !== undefined && tab.badge !== null && tab.badge !== '' && (
+                            <span
+                                className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                                    isActive ? 'bg-[#d8f95a] text-[#111317]' : 'bg-panel/80 text-muted border border-line'
+                                }`}
+                            >
+                                {tab.badge}
+                            </span>
+                        )}
                     </button>
                 );
             })}
@@ -249,27 +279,119 @@ export function Tabs({ tabs, activeTab, onChange, className = '' }) {
     );
 }
 
-export function Modal({ isOpen, onClose, title, children }) {
-    if (!isOpen) return null;
+const MODAL_SIZES = {
+    sm: 'max-w-sm',
+    md: 'max-w-lg',
+    lg: 'max-w-2xl',
+    xl: 'max-w-4xl',
+};
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={onClose} aria-hidden="true" />
-            <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto island-card p-6 animate-fade-in shadow-2xl">
-                <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-3">
-                    <h3 className="text-lg font-extrabold tracking-tight text-ink-bright">{title}</h3>
+const modalStack = [];
+let scrollLockSnapshot = null;
+
+function lockBackgroundScroll() {
+    if (typeof document === 'undefined') return;
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollbarWidth = Math.max(0, window.innerWidth - html.clientWidth);
+
+    scrollLockSnapshot = {
+        htmlOverflow: html.style.overflow,
+        htmlOverscroll: html.style.overscrollBehavior,
+        bodyOverflow: body.style.overflow,
+        bodyPaddingRight: body.style.paddingRight,
+        bodyOverscroll: body.style.overscrollBehavior,
+    };
+
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+
+    if (scrollbarWidth > 0) {
+        const currentPadding = parseFloat(window.getComputedStyle(body).paddingRight) || 0;
+        body.style.paddingRight = `${currentPadding + scrollbarWidth}px`;
+    }
+}
+
+function unlockBackgroundScroll() {
+    if (typeof document === 'undefined' || !scrollLockSnapshot) return;
+    const html = document.documentElement;
+    const body = document.body;
+
+    html.style.overflow = scrollLockSnapshot.htmlOverflow;
+    html.style.overscrollBehavior = scrollLockSnapshot.htmlOverscroll;
+    body.style.overflow = scrollLockSnapshot.bodyOverflow;
+    body.style.paddingRight = scrollLockSnapshot.bodyPaddingRight;
+    body.style.overscrollBehavior = scrollLockSnapshot.bodyOverscroll;
+    scrollLockSnapshot = null;
+}
+
+export function Modal({ isOpen, onClose, title, size = 'md', footer = null, children }) {
+    useEffect(() => {
+        if (!isOpen) return;
+
+        const token = Symbol('modal');
+        if (modalStack.length === 0) {
+            lockBackgroundScroll();
+        }
+        modalStack.push(token);
+
+        function handleKeyDown(event) {
+            if (event.key === 'Escape' && modalStack[modalStack.length - 1] === token) {
+                onClose?.();
+            }
+        }
+        window.addEventListener('keydown', handleKeyDown);
+
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            const idx = modalStack.indexOf(token);
+            if (idx !== -1) {
+                modalStack.splice(idx, 1);
+            }
+            if (modalStack.length === 0) {
+                unlockBackgroundScroll();
+            }
+        };
+    }, [isOpen, onClose]);
+
+    if (!isOpen || typeof document === 'undefined') return null;
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-[9990] flex items-center justify-center overflow-hidden overscroll-none p-3 sm:p-6"
+            style={{
+                paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0.75rem))',
+                paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))',
+            }}
+        >
+            <div className="fixed inset-0 bg-black/65 backdrop-blur-md touch-none overscroll-none" onClick={onClose} aria-hidden="true" />
+            <div
+                role="dialog"
+                aria-modal="true"
+                className={`relative z-10 flex w-full ${MODAL_SIZES[size] || MODAL_SIZES.md} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex-col overflow-hidden island-card p-0 animate-fade-in shadow-2xl`}
+            >
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line/60 px-5 pt-5 pb-3.5 sm:px-6 sm:pt-6">
+                    <h3 className="min-w-0 break-words text-base sm:text-lg font-extrabold tracking-tight text-ink-bright">{title}</h3>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="h-8 w-8 rounded-full bg-surface-subtle border border-line flex items-center justify-center text-muted hover:text-ink cursor-pointer transition-colors"
+                        className="h-8 w-8 shrink-0 rounded-full bg-surface-subtle border border-line flex items-center justify-center text-muted hover:text-ink hover:border-line-strong cursor-pointer transition-colors"
                         aria-label="Close dialog"
                     >
                         <X className="h-4 w-4" />
                     </button>
                 </div>
-                {children}
+                <div className="modal-scroll min-h-0 flex-1 px-5 py-4 sm:px-6 sm:py-5">{children}</div>
+                {footer && (
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line/60 bg-panel px-5 py-3.5 sm:px-6">
+                        {footer}
+                    </div>
+                )}
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }
 
@@ -441,7 +563,15 @@ export function Switch({ checked = false, onChange, label, description, disabled
     );
 }
 
-export function SearchField({ value = '', onChange, onClear, placeholder = 'Search...', className = '', ...props }) {
+export function SearchField({
+    value = '',
+    onChange,
+    onClear,
+    placeholder = 'Search...',
+    className = '',
+    inputClassName = 'rounded-full py-1.5 text-xs',
+    ...props
+}) {
     return (
         <div className={`relative flex items-center ${className}`}>
             <Search className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-muted" />
@@ -450,7 +580,7 @@ export function SearchField({ value = '', onChange, onClear, placeholder = 'Sear
                 value={value}
                 onChange={(e) => onChange?.(e.target.value)}
                 placeholder={placeholder}
-                className="w-full rounded-full border border-line bg-panel pl-9 pr-8 py-1.5 text-xs text-ink placeholder:text-muted transition-all focus:outline-none focus:border-line-strong focus:ring-2 focus:ring-accent/20"
+                className={`w-full border border-line bg-panel pl-9 pr-8 text-ink placeholder:text-muted transition-all focus:outline-none focus:border-line-strong focus:ring-2 focus:ring-accent/20 ${inputClassName}`}
                 {...props}
             />
             {value && (

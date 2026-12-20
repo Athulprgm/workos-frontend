@@ -26,8 +26,13 @@ interface ExtendedVoicePanelProps extends TrawbitVoicePanelProps {
     availableMics?: MicDeviceInfo[];
     selectedMicId?: string;
     selectedMicLabel?: string;
+    availableSpeakers?: MicDeviceInfo[];
+    selectedSpeakerId?: string;
+    selectedSpeakerLabel?: string;
+    canSelectSpeaker?: boolean;
     micWarning?: string | null;
     onSelectMic?: (deviceId: string) => void;
+    onSelectSpeaker?: (deviceId: string) => void;
     wakeWordListening?: boolean;
     onToggleWakeWord?: () => void;
     mode?: 'live' | 'rest';
@@ -101,8 +106,13 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
     availableMics = [],
     selectedMicId = '',
     selectedMicLabel = '',
+    availableSpeakers = [],
+    selectedSpeakerId = '',
+    selectedSpeakerLabel = '',
+    canSelectSpeaker = false,
     micWarning = null,
     onSelectMic,
+    onSelectSpeaker,
     mode = 'live',
 }) => {
     const [textInput, setTextInput] = useState('');
@@ -295,6 +305,21 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
                                 <span className="text-[15px] font-medium tracking-[-0.01em] text-white/80 truncate">
                                     {statusLabel}
                                 </span>
+                                {(isListening || isSpeaking) && (
+                                    <span className="inline-flex items-center gap-[3px] h-3.5 ml-0.5" aria-hidden="true">
+                                        {[0.5, 0.9, 1.0, 0.7, 0.45].map((mult, idx) => (
+                                            <span
+                                                key={idx}
+                                                className={`w-[2.5px] rounded-full transition-all duration-75 ${
+                                                    isSpeaking ? 'bg-[#d8f95a]' : 'bg-[#a3e635]'
+                                                }`}
+                                                style={{
+                                                    height: `${Math.max(4, Math.min(14, 4 + audioLevel * 14 * mult))}px`,
+                                                }}
+                                            />
+                                        ))}
+                                    </span>
+                                )}
                             </div>
 
                             <button
@@ -420,6 +445,31 @@ export const TrawbitVoicePanel: React.FC<ExtendedVoicePanelProps> = ({
                                     </label>
                                 ) : (
                                     <span className="truncate max-w-[210px]">{micDisplayName}</span>
+                                )}
+
+                                {canSelectSpeaker && availableSpeakers.length > 0 && onSelectSpeaker && (
+                                    <>
+                                        <span aria-hidden="true">·</span>
+                                        <label className="relative inline-flex items-center gap-1 cursor-pointer hover:text-white/85 transition-colors max-w-[180px]" title="Switch Speaker Output">
+                                            <Volume2 className="w-3.5 h-3.5 text-[#a3e635]/80 shrink-0" />
+                                            <span className="truncate">{selectedSpeakerLabel || 'Speaker'}</span>
+                                            <select
+                                                value={selectedSpeakerId || ''}
+                                                onChange={(e) => onSelectSpeaker(e.target.value)}
+                                                aria-label="Select Speaker Output"
+                                                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[16px]"
+                                            >
+                                                <option value="" className="bg-[#0b101b] text-white">
+                                                    Default Speaker
+                                                </option>
+                                                {availableSpeakers.map((sp) => (
+                                                    <option key={sp.deviceId} value={sp.deviceId} className="bg-[#0b101b] text-white">
+                                                        {sp.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    </>
                                 )}
 
                                 {onOpenSettings && (

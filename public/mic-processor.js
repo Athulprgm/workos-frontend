@@ -10,9 +10,9 @@ class MicProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this._buffer = [];
-    // At sampleRate (e.g. 48000 Hz or 16000 Hz), chunk target is ~80ms
-    // 48000 * 0.08 = 3840 samples; 16000 * 0.08 = 1280 samples
-    this._chunkTargetSamples = Math.max(1024, Math.round(sampleRate * 0.08));
+    // ~40ms low-latency frames (640 samples @ 16kHz, 1920 samples @ 48kHz)
+    // Snappier barge-in & VAD while staying gentle on WebSocket overhead
+    this._chunkTargetSamples = Math.max(640, Math.round(sampleRate * 0.04));
   }
 
   process(inputs) {
@@ -48,12 +48,31 @@ class MicProcessor extends AudioWorkletProcessor {
       }
       const rms = Math.sqrt(sum / len);
 
-      // 2. Resample to 16,000 Hz Linear PCM Int16
+      // 2. Anti-aliased resample to 16,000 Hz Linear PCM Int16
+      // Boxcar averaging acts as a fast low-pass filter before decimation,
+      // eliminating high-frequency room hiss aliasing into the speech band.
       let pcm16;
       if (sampleRate === 16000) {
         pcm16 = new Int16Array(len);
         for (let i = 0; i < len; i++) {
           const s = Math.max(-1, Math.min(1, input[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+      } else if (sampleRate > 16000) {
+        const ratio = sampleRate / 16000;
+        const newLen = Math.floor(len / ratio);
+        pcm16 = new Int16Array(newLen);
+        for (let i = 0; i < newLen; i++) {
+          const start = Math.floor(i * ratio);
+          const end = Math.min(len, Math.floor((i + 1) * ratio));
+          let acc = 0;
+          let count = 0;
+          for (let j = start; j < end; j++) {
+            acc += input[j];
+            count++;
+          }
+          const avg = count > 0 ? acc / count : input[start] || 0;
+          const s = Math.max(-1, Math.min(1, avg));
           pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
         }
       } else {

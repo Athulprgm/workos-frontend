@@ -1,23 +1,29 @@
 import { testAccounts } from '../lib/testAccounts';
 import { useNavigate } from 'react-router-dom';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+    AlertTriangle,
     Bug,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
+    CircleDot,
     Copy,
     Download,
     ExternalLink,
+    Eye,
     FileSpreadsheet,
+    FileText,
     Image,
     ImagePlus,
+    Info,
     KeyRound,
     Pencil,
     Plus,
     RefreshCw,
-    Search,
+    RotateCcw,
     ShieldCheck,
+    TestTube,
     Trash2,
     UserPlus,
     Users,
@@ -39,10 +45,10 @@ import {
     TableBody,
     TableCell,
     TableContainer,
-    TableEmpty,
     TableHead,
     TableHeader,
     TableRow,
+    Tabs,
     Textarea,
 } from '../components/ui';
 import { useConfirm } from '../components/ConfirmModal';
@@ -99,7 +105,14 @@ export default function Testing() {
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [notice, setNotice] = useState(null);
+
+    const bugsRequestRef = useRef(0);
+    const statsRequestRef = useRef(0);
+    const credentialsRequestRef = useRef(0);
+
+    const [projectCredentials, setProjectCredentials] = useState(null);
+    const [credentialsLoading, setCredentialsLoading] = useState(false);
+    const [credentialsError, setCredentialsError] = useState(null);
 
     const [bugModal, setBugModal] = useState(null);
     const [bugForm, setBugForm] = useState(EMPTY_BUG);
@@ -114,15 +127,15 @@ export default function Testing() {
     const [invitations, setInvitations] = useState([]);
     const [invitationsLoading, setInvitationsLoading] = useState(false);
     const [inviteModal, setInviteModal] = useState(false);
-    const [inviteForm, setInviteForm] = useState({ name: '', email: '', expires_at: '' });
+    const [inviteForm, setInviteForm] = useState({ name: '', email: '', project_ids: [], expires_at: '' });
     const [inviteErrors, setInviteErrors] = useState({});
     const [savingInvite, setSavingInvite] = useState(false);
     const [generatedKey, setGeneratedKey] = useState(null);
-    const [inviteEmailStatus, setInviteEmailStatus] = useState(null);
-    const [testerLoginUrl, setTesterLoginUrl] = useState(null);
     const [editingAccess, setEditingAccess] = useState(null);
     const [accessProjectIds, setAccessProjectIds] = useState([]);
-    const [exporting, setExporting] = useState(false);
+    const [savingAccess, setSavingAccess] = useState(false);
+    const [accessError, setAccessError] = useState(null);
+    const [exportAction, setExportAction] = useState(null);
     const [googleSheetModal, setGoogleSheetModal] = useState(false);
     const selectedProject = projects.find((project) => String(project.id) === String(projectId)) || projects[0];
 
@@ -132,26 +145,32 @@ export default function Testing() {
             const res = await api.testing.projects();
             const projs = res.data || [];
             setProjects(projs);
-            if (isTester && projs.length > 0 && !projectId) {
-                setProjectId(String(projs[0].id));
+            if (isTester && projs.length > 0) {
+                setProjectId((current) => current || String(projs[0].id));
             }
         } catch (err) {
             setError(err.message || 'Failed to load your authorized projects.');
         } finally {
             setProjectsLoading(false);
         }
-    }, [isTester, projectId]);
+    }, [isTester]);
 
     const loadStats = useCallback(async () => {
+        const requestId = ++statsRequestRef.current;
         try {
             const res = await api.testing.stats(projectId ? { project_id: projectId } : {});
-            setStats(res.data);
+            if (requestId === statsRequestRef.current) {
+                setStats(res.data);
+            }
         } catch (err) {
-            console.error('Failed to load bug statistics', err);
+            if (requestId === statsRequestRef.current) {
+                console.error('Failed to load bug statistics', err);
+            }
         }
     }, [projectId]);
 
     const loadBugs = useCallback(async () => {
+        const requestId = ++bugsRequestRef.current;
         setLoading(true);
         setError(null);
         try {
@@ -163,12 +182,18 @@ export default function Testing() {
                 page,
                 per_page: 15,
             });
-            setBugs(res.data || []);
-            setMeta(res.meta || null);
+            if (requestId === bugsRequestRef.current) {
+                setBugs(res.data || []);
+                setMeta(res.meta || null);
+            }
         } catch (err) {
-            setError(err.message || 'Failed to load bugs.');
+            if (requestId === bugsRequestRef.current) {
+                setError(err.message || 'Failed to load bugs.');
+            }
         } finally {
-            setLoading(false);
+            if (requestId === bugsRequestRef.current) {
+                setLoading(false);
+            }
         }
     }, [search, statusFilter, priorityFilter, projectId, page]);
 
@@ -206,6 +231,40 @@ export default function Testing() {
         setPage(1);
     }, [search, statusFilter, priorityFilter, projectId]);
 
+    useEffect(() => {
+        credentialsRequestRef.current += 1;
+        setProjectCredentials(null);
+        setCredentialsError(null);
+        setCredentialsLoading(false);
+    }, [selectedProject?.id]);
+
+    async function toggleProjectCredentials() {
+        if (!selectedProject) return;
+        if (projectCredentials !== null) {
+            setProjectCredentials(null);
+            setCredentialsError(null);
+            return;
+        }
+        const requestId = ++credentialsRequestRef.current;
+        setCredentialsLoading(true);
+        setCredentialsError(null);
+        try {
+            const res = await api.testing.projectCredentials(selectedProject.id);
+            if (requestId === credentialsRequestRef.current) {
+                setProjectCredentials(res.data ?? []);
+            }
+        } catch (err) {
+            if (requestId === credentialsRequestRef.current) {
+                setCredentialsError(err.message || 'Failed to load test account credentials.');
+                toast.error(err.message || 'Failed to load test account credentials.');
+            }
+        } finally {
+            if (requestId === credentialsRequestRef.current) {
+                setCredentialsLoading(false);
+            }
+        }
+    }
+
     const testerOptions = useMemo(
         () => invitations.filter((invite) => invite.tester_user_id),
         [invitations],
@@ -229,6 +288,7 @@ export default function Testing() {
 
     function closeBugModal() {
         setBugModal(null);
+        setBugErrors({});
         clearScreenshotSelection();
         setRemoveExistingScreenshot(false);
     }
@@ -316,7 +376,7 @@ export default function Testing() {
             priority: bug.priority,
             status: bug.status,
             tester_id: bug.tester_id || '',
-            tester_name: bug.tester_name || '',
+            tester_name: bug.tester_name_raw ?? (bug.tester_id ? '' : bug.tester_name || ''),
             testing_notes: bug.testing_notes || '',
             validated: Boolean(bug.validated),
         });
@@ -367,11 +427,9 @@ export default function Testing() {
         try {
             if (bugModal === 'create') {
                 await api.testing.bugs.create(payload);
-                setNotice('Bug recorded.');
                 toast.success('Bug recorded successfully.');
             } else {
                 await api.testing.bugs.update(bugModal.id, payload);
-                setNotice(`Bug ${bugModal.bug_id} updated.`);
                 toast.success(`Bug ${bugModal.bug_id} updated.`);
             }
             closeBugModal();
@@ -396,7 +454,6 @@ export default function Testing() {
 
         try {
             await api.testing.bugs.remove(bug.id);
-            setNotice(`${bug.bug_id} deleted.`);
             toast.success(`${bug.bug_id} deleted.`);
             setViewingBug(null);
             await Promise.all([loadBugs(), loadStats()]);
@@ -408,18 +465,22 @@ export default function Testing() {
 
     async function toggleValidated(bug) {
         try {
-            await api.testing.bugs.update(bug.id, { validated: !bug.validated });
-            setNotice(`Validation updated for ${bug.bug_id}.`);
+            const res = await api.testing.bugs.update(bug.id, { validated: !bug.validated });
             toast.success(`Validation updated for ${bug.bug_id}.`);
-            await Promise.all([loadBugs(), loadStats()]);
-            if (viewingBug?.id === bug.id) {
-                const fresh = await api.testing.bugs.get(bug.id);
-                setViewingBug(fresh.data);
+            if (viewingBug?.id === bug.id && res?.data) {
+                setViewingBug(res.data);
             }
+            await Promise.all([loadBugs(), loadStats()]);
         } catch (err) {
             setError(err.message || 'Failed to update validation.');
             toast.error(err.message || 'Failed to update validation.');
         }
+    }
+
+    function closeInviteModal() {
+        setInviteModal(false);
+        setInviteErrors({});
+        setInviteForm({ name: '', email: '', project_ids: [], expires_at: '' });
     }
 
     async function createInvitation(event) {
@@ -431,16 +492,22 @@ export default function Testing() {
             const res = await api.testing.invitations.create({
                 name: inviteForm.name,
                 email: inviteForm.email,
-                project_ids: [],
+                project_ids: inviteForm.project_ids.map(Number),
                 expires_at: inviteForm.expires_at || null,
             });
-            setGeneratedKey(res.access_key);
-            setInviteEmailStatus(res.email_status || 'failed');
-            setTesterLoginUrl(res.login_url || `${window.location.origin}/login?portal=tester`);
-            setInviteModal(false);
-            setInviteForm({ name: '', email: '', expires_at: '' });
-            setNotice(res.email_status === 'sent' ? 'Tester invitation emailed with the login link and access key.' : 'Tester invitation created, but email delivery was not confirmed. Share the access key securely.');
-            toast.success(res.email_status === 'sent' ? 'Tester invitation emailed.' : 'Tester invitation created. Check email delivery settings.');
+            setGeneratedKey({
+                key: res.access_key,
+                name: res.data?.name || inviteForm.name,
+                email: res.data?.email || inviteForm.email,
+                loginUrl: res.login_url || `${window.location.origin}/login?portal=tester`,
+                emailStatus: res.email_status || null,
+            });
+            closeInviteModal();
+            toast.success(
+                res.email_status === 'sent'
+                    ? 'Tester invited and email sent. Copy the access key now.'
+                    : 'Tester invitation created. Copy the access key now.',
+            );
             await loadInvitations();
         } catch (err) {
             setInviteErrors(err.errors ?? {});
@@ -462,11 +529,14 @@ export default function Testing() {
 
         try {
             const res = await api.testing.invitations.rotateKey(invitation.id);
-            setGeneratedKey(res.access_key);
-            setInviteEmailStatus(res.email_status || 'failed');
-            setTesterLoginUrl(res.login_url || `${window.location.origin}/login?portal=tester`);
-            setNotice(res.email_status === 'sent' ? 'New access key emailed. Existing tester sessions were revoked.' : 'Access key rotated, but email delivery was not confirmed. Share the new key securely.');
-            toast.success(res.email_status === 'sent' ? 'New access key emailed.' : 'Access key rotated. Check email delivery settings.');
+            setGeneratedKey({
+                key: res.access_key,
+                name: res.data?.name || invitation.name,
+                email: res.data?.email || invitation.email,
+                loginUrl: res.login_url || `${window.location.origin}/login?portal=tester`,
+                emailStatus: res.email_status || null,
+            });
+            toast.success('Access key rotated. Previous key revoked.');
             await loadInvitations();
         } catch (err) {
             setError(err.message || 'Failed to rotate the key.');
@@ -485,7 +555,6 @@ export default function Testing() {
 
         try {
             await api.testing.invitations.revoke(invitation.id);
-            setNotice(`${invitation.name}'s tester access was revoked.`);
             toast.success(`${invitation.name}'s tester access was revoked.`);
             await loadInvitations();
         } catch (err) {
@@ -494,73 +563,148 @@ export default function Testing() {
         }
     }
 
-    async function deleteInvitation(invitation) {
-        const ok = await confirm({
-            title: 'Delete Tester',
-            message: `Permanently delete ${invitation.name}'s invitation and project access?`,
-            confirmText: 'Delete Tester',
-            tone: 'danger',
-        });
-        if (!ok) return;
-
-        try {
-            await api.testing.invitations.remove(invitation.id);
-            setInvitations((current) => current.filter((item) => item.id !== invitation.id));
-            setNotice(`${invitation.name}'s tester invitation was deleted.`);
-            toast.success('Tester invitation deleted.');
-        } catch (err) {
-            setError(err.message || 'Failed to delete the tester invitation.');
-            toast.error(err.message || 'Failed to delete the tester invitation.');
-        }
-    }
-
     function openAccessEditor(invitation) {
+        setAccessError(null);
         setEditingAccess(invitation);
         setAccessProjectIds((invitation.project_ids || []).map(Number));
     }
 
     async function saveAccess(event) {
         event.preventDefault();
+        setSavingAccess(true);
+        setAccessError(null);
         try {
             await api.testing.invitations.update(editingAccess.id, { project_ids: accessProjectIds });
             setEditingAccess(null);
-            setNotice('Authorized projects updated.');
             toast.success('Authorized projects updated.');
             await loadInvitations();
         } catch (err) {
-            setError(err.message || 'Failed to update project access.');
+            setAccessError(err.message || 'Failed to update project access.');
+            toast.error(err.message || 'Failed to update project access.');
+        } finally {
+            setSavingAccess(false);
         }
     }
 
-    function copyKey() {
-        navigator.clipboard?.writeText(generatedKey);
-        setNotice('Access key copied to clipboard.');
+    function toggleProject(formKey, id) {
+        setInviteForm((current) => ({
+            ...current,
+            [formKey]: current[formKey].includes(id)
+                ? current[formKey].filter((projectId) => projectId !== id)
+                : [...current[formKey], id],
+        }));
     }
 
-    function copyTesterLoginUrl() {
-        navigator.clipboard?.writeText(testerLoginUrl);
-        setNotice('Tester login link copied to clipboard.');
+    async function copyToClipboard(value) {
+        if (!value) return false;
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(value);
+                return true;
+            } catch {
+                // Fall back to execCommand below for non-secure or restricted contexts.
+            }
+        }
+        try {
+            const textarea = document.createElement('textarea');
+            textarea.value = value;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            const copied = document.execCommand('copy');
+            document.body.removeChild(textarea);
+            return copied;
+        } catch {
+            return false;
+        }
     }
+
+    async function copyKey() {
+        const keyValue = typeof generatedKey === 'string' ? generatedKey : generatedKey?.key;
+        const ok = await copyToClipboard(keyValue);
+        if (ok) {
+            toast.success('Access key copied to clipboard.');
+        } else {
+            toast.error('Could not copy the access key. Please copy it manually.');
+        }
+    }
+
+    async function copyText(value, label = 'Value') {
+        if (!value) return;
+        const ok = await copyToClipboard(value);
+        if (ok) {
+            toast.success(`${label} copied to clipboard.`);
+        } else {
+            toast.error(`Could not copy ${label.toLowerCase()}. Please copy it manually.`);
+        }
+    }
+
+    const hasActiveFilters = Boolean(search || statusFilter || priorityFilter || (!isTester && projectId));
+
+    function clearFilters() {
+        setSearch('');
+        setStatusFilter('');
+        setPriorityFilter('');
+        if (!isTester) {
+            setProjectId('');
+        }
+    }
+
+    const navTabs = useMemo(() => {
+        const items = [
+            {
+                id: 'bugs',
+                label: 'Bug register',
+                icon: <Bug className="h-3.5 w-3.5" />,
+                badge: stats?.total ?? meta?.total,
+            },
+            {
+                id: 'notes',
+                label: 'Tester notes',
+                icon: <FileText className="h-3.5 w-3.5" />,
+            },
+        ];
+        if (!isTester) {
+            items.push({
+                id: 'testers',
+                label: 'Tester access',
+                icon: <Users className="h-3.5 w-3.5" />,
+                badge: invitations.length > 0 ? invitations.length : undefined,
+            });
+        }
+        return items;
+    }, [isTester, stats?.total, meta?.total, invitations.length]);
 
     const totalPages = meta?.last_page || 1;
+    const totalRecords = meta?.total ?? bugs.length;
+    const recordRange = meta?.from && meta?.to ? `Showing ${meta.from}–${meta.to} of ${totalRecords}` : `${totalRecords} ${totalRecords === 1 ? 'record' : 'records'}`;
 
     async function fetchAllExportBugs() {
-        try {
-            const res = await api.testing.bugs.list({
-                search: search || undefined,
-                status: statusFilter || undefined,
-                priority: priorityFilter || undefined,
-                project_id: projectId || undefined,
-                per_page: 500,
-            });
-            return res.data && res.data.length > 0 ? res.data : bugs;
-        } catch {
-            return bugs;
+        const all = [];
+        const baseParams = {
+            search: search || undefined,
+            status: statusFilter || undefined,
+            priority: priorityFilter || undefined,
+            project_id: projectId || undefined,
+            per_page: 100,
+        };
+
+        const first = await api.testing.bugs.list({ ...baseParams, page: 1 });
+        all.push(...(first.data || []));
+        const lastPage = first.meta?.last_page || 1;
+
+        for (let nextPage = 2; nextPage <= lastPage; nextPage += 1) {
+            const res = await api.testing.bugs.list({ ...baseParams, page: nextPage });
+            all.push(...(res.data || []));
         }
+
+        return all;
     }
 
     async function handleExportExcel() {
-        setExporting(true);
+        setExportAction('excel');
         try {
             const dataToExport = await fetchAllExportBugs();
             if (dataToExport.length === 0) {
@@ -569,8 +713,9 @@ export default function Testing() {
             }
 
             const escapeXml = (str) => {
-                if (!str) return '';
+                if (str === null || str === undefined) return '';
                 return String(str)
+                    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
                     .replace(/&/g, '&amp;')
                     .replace(/</g, '&lt;')
                     .replace(/>/g, '&gt;')
@@ -663,12 +808,12 @@ export default function Testing() {
         } catch (err) {
             toast.error('Failed to export Excel sheet: ' + err.message);
         } finally {
-            setExporting(false);
+            setExportAction(null);
         }
     }
 
     async function handleDownloadGoogleSheetCsv() {
-        setExporting(true);
+        setExportAction('csv');
         try {
             const dataToExport = await fetchAllExportBugs();
             if (dataToExport.length === 0) {
@@ -712,12 +857,12 @@ export default function Testing() {
         } catch (err) {
             toast.error('Failed to export Google Sheet CSV: ' + err.message);
         } finally {
-            setExporting(false);
+            setExportAction(null);
         }
     }
 
     async function handleCopyForGoogleSheet() {
-        setExporting(true);
+        setExportAction('copy');
         try {
             const dataToExport = await fetchAllExportBugs();
             if (dataToExport.length === 0) {
@@ -744,159 +889,389 @@ export default function Testing() {
             ]);
 
             const tsvContent = [headers.join('\t'), ...rows.map((r) => r.join('\t'))].join('\n');
-            navigator.clipboard.writeText(tsvContent);
-            toast.success('Bugs table copied to clipboard! Paste directly into Google Sheets (Ctrl+V).');
+            const copied = await copyToClipboard(tsvContent);
+            if (copied) {
+                toast.success('Bugs table copied to clipboard! Paste directly into Google Sheets (Ctrl+V).');
+            } else {
+                toast.error('Clipboard access is unavailable. Try Download CSV instead.');
+            }
         } catch (err) {
             toast.error('Failed to copy table: ' + err.message);
         } finally {
-            setExporting(false);
+            setExportAction(null);
         }
     }
 
     return (
-        <div className="flex flex-col gap-6 animate-fade-in">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line/60 pb-3">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <Bug className="h-5 w-5 text-accent" />
-                        <h1 className="text-xl font-bold tracking-tight text-ink-bright">Testing & Bug Management</h1>
-                        {isTester && <Badge tone="accent">Tester access</Badge>}
+        <div className="flex flex-col gap-5 animate-fade-in">
+            <div className="flex flex-col gap-4 border-b border-line/60 pb-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-panel text-accent shadow-xs">
+                                <Bug className="h-4.5 w-4.5" />
+                            </span>
+                            <h1 className="text-xl font-extrabold tracking-tight text-ink-bright">Testing &amp; Bug Management</h1>
+                            {isTester && <Badge tone="accent">Tester access</Badge>}
+                        </div>
+                        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted">
+                            {isTester
+                                ? 'You can manage bugs only for the projects the workspace owner assigned to you.'
+                                : 'Record, triage, validate, and track defects across your authorized projects.'}
+                        </p>
                     </div>
-                    <p className="mt-1 max-w-2xl text-xs text-muted">
-                        {isTester
-                            ? 'You can manage bugs only for the projects the workspace owner assigned to you.'
-                            : 'Record, triage, validate, and track defects across your authorized projects.'}
-                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button variant="secondary" onClick={() => navigate('/testing/builds')}>
+                            <TestTube className="h-3.5 w-3.5" /> Test builds
+                        </Button>
+                        {tab === 'bugs' && (
+                            <Button
+                                onClick={openCreateBug}
+                                disabled={!projectsLoading && projects.length === 0}
+                                title={!projectsLoading && projects.length === 0 ? 'No authorized projects available yet' : undefined}
+                            >
+                                <Plus className="h-3.5 w-3.5" /> New bug
+                            </Button>
+                        )}
+                        {tab === 'testers' && !isTester && (
+                            <Button onClick={() => { setInviteModal(true); setInviteErrors({}); }}>
+                                <UserPlus className="h-3.5 w-3.5" /> Invite tester
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <Button variant="secondary" onClick={() => navigate('/testing/builds')}>Test builds</Button>
-                    <Button variant="secondary" onClick={() => setTab(tab === 'notes' ? 'bugs' : 'notes')}>{tab === 'notes' ? 'Bug register' : 'Tester notes'}</Button>
-                    {!isTester && tab !== 'notes' && (
-                        <Button variant="secondary" onClick={() => setTab(tab === 'bugs' ? 'testers' : 'bugs')} className="text-xs">
-                            {tab === 'bugs' ? <Users className="h-3.5 w-3.5" /> : <Bug className="h-3.5 w-3.5" />}
-                            {tab === 'bugs' ? 'Tester access' : 'Bugs'}
-                        </Button>
-                    )}
-                    {tab === 'bugs' && (
-                        <Button onClick={openCreateBug} className="text-xs">
-                            <Plus className="h-3.5 w-3.5" /> New bug
-                        </Button>
-                    )}
-                    {tab === 'testers' && (
-                        <Button onClick={() => { setInviteModal(true); setInviteErrors({}); }} className="text-xs">
-                            <UserPlus className="h-3.5 w-3.5" /> Invite tester
-                        </Button>
-                    )}
+                <div>
+                    <Tabs tabs={navTabs} activeTab={tab} onChange={setTab} />
                 </div>
             </div>
 
-            {notice && <Alert tone="success">{notice}</Alert>}
-            {error && <Alert tone="error">{error}</Alert>}
-
-            {generatedKey && (
-                <Alert tone="info" className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <p className="font-bold">Tester login details</p>
-                        <p className="mt-1 text-[11px] text-muted">{inviteEmailStatus === 'sent' ? 'Email sent with the login link and one-time access key.' : inviteEmailStatus === 'not_configured' ? 'Email is not configured on the server. Share the login link and key securely.' : 'Email delivery failed. Share the login link and key securely.'}</p>
-                        {testerLoginUrl && <div className="mt-2 flex flex-wrap items-center gap-2"><a className="text-xs text-accent underline" href={testerLoginUrl} target="_blank" rel="noreferrer">Open tester login</a><Button size="sm" variant="ghost" onClick={copyTesterLoginUrl}>Copy login link</Button></div>}
-                        <code className="mt-1 block break-all font-mono text-[11px] text-ink-bright">{generatedKey}</code>
-                        <p className="mt-1 text-[11px] text-muted">Only a hash is stored on the server. The key is shown here once.</p>
-                    </div>
-                    <div className="flex gap-2">
-                        <Button size="sm" variant="secondary" onClick={copyKey}>
-                            <Copy className="h-3.5 w-3.5" /> Copy key
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => { setGeneratedKey(null); setInviteEmailStatus(null); setTesterLoginUrl(null); }}>
-                            Done
-                        </Button>
-                    </div>
+            {error && (
+                <Alert tone="error" className="flex items-center justify-between gap-3">
+                    <span>{error}</span>
+                    <button
+                        type="button"
+                        onClick={() => setError(null)}
+                        className="shrink-0 rounded-full p-1 text-current/70 hover:bg-black/5 hover:text-current dark:hover:bg-white/10 cursor-pointer"
+                        aria-label="Dismiss error"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </button>
                 </Alert>
             )}
 
+            {generatedKey && (() => {
+                const keyValue = typeof generatedKey === 'string' ? generatedKey : generatedKey.key;
+                const keyMeta = typeof generatedKey === 'object' ? generatedKey : null;
+                return (
+                    <Alert tone="info" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0 flex-1">
+                            <p className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-bright">
+                                <KeyRound className="h-3.5 w-3.5 text-accent" /> Tester access key (shown once)
+                                {keyMeta?.name && (
+                                    <span className="font-normal text-muted">— {keyMeta.name}{keyMeta.email ? ` (${keyMeta.email})` : ''}</span>
+                                )}
+                            </p>
+                            <code className="mt-2 block break-all rounded-xl border border-line bg-panel px-3 py-2 font-mono text-[11px] font-semibold text-ink-bright">
+                                {keyValue}
+                            </code>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
+                                <span>
+                                    {keyMeta?.emailStatus === 'sent'
+                                        ? 'Invitation email was sent. Only a hash is stored on the server.'
+                                        : keyMeta?.emailStatus === 'failed'
+                                            ? 'Email delivery failed — send this key over a secure channel.'
+                                            : 'Send this over a secure channel. Only a hash is stored on the server.'}
+                                </span>
+                                {keyMeta?.loginUrl && (
+                                    <button
+                                        type="button"
+                                        onClick={() => copyText(keyMeta.loginUrl, 'Tester login link')}
+                                        className="inline-flex items-center gap-1 font-semibold text-accent hover:underline cursor-pointer"
+                                    >
+                                        <Copy className="h-3 w-3" /> Copy login link
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                            <Button size="sm" variant="secondary" onClick={copyKey}>
+                                <Copy className="h-3.5 w-3.5" /> Copy key
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => setGeneratedKey(null)}>
+                                Done
+                            </Button>
+                        </div>
+                    </Alert>
+                );
+            })()}
+
             {tab === 'notes' && (
-                <>
-                    <Select label="Project" id="notes-project" value={selectedProject?.id ?? ''} onChange={event => setProjectId(event.target.value)}>
-                        {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-                    </Select>
-                    {!projectsLoading && !selectedProject && <p>No projects available.</p>}
-                    {selectedProject && (
-                        <Card title="Project tester handoff" description={`Access details and instructions for ${selectedProject.name}.`}>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                {selectedProject.testing_url && (
-                                    <a href={selectedProject.testing_url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 text-xs font-semibold text-accent hover:border-accent/40">
-                                        <span className="truncate">Open test application</span><ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                    </a>
-                                )}
-                                {selectedProject.testing_base_url && (
-                                    <div className="rounded-xl border border-line bg-surface-subtle/60 px-3 py-3">
-                                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">Base / API URL</p>
-                                        <a href={selectedProject.testing_base_url} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-accent hover:underline">{selectedProject.testing_base_url}</a>
-                                    </div>
-                                )}
-                                {testAccounts(selectedProject.testing_credentials).map((account, index) => (
-                                    <section key={index} className="space-y-2 rounded-xl border border-line p-3 text-xs">
-                                        <h3 className="font-semibold">{account.label}</h3>
-                                        {account.username && <p>Username: <code>{account.username}</code></p>}
-                                        {account.password && <details><summary className="cursor-pointer">Show password</summary><code className="break-all">{account.password}</code></details>}
-                                    </section>
+                <Card
+                    title="Project tester handoff"
+                    description={
+                        selectedProject
+                            ? `Access details, credentials, and QA instructions for ${selectedProject.name}.`
+                            : 'Select a project to view its testing environment and credentials.'
+                    }
+                    actions={
+                        projects.length > 0 && (
+                            <Select
+                                id="notes-project"
+                                aria-label="Select project"
+                                value={selectedProject?.id ?? ''}
+                                onChange={(event) => setProjectId(event.target.value)}
+                                className="w-full min-w-[200px] sm:w-64"
+                            >
+                                {projects.map((project) => (
+                                    <option key={project.id} value={project.id}>{project.name}</option>
                                 ))}
-                                {selectedProject.testing_modules?.length > 0 && (
-                                    <div className="sm:col-span-2">
-                                        <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">Modules in scope</p>
-                                        <div className="flex flex-wrap gap-1.5">{selectedProject.testing_modules.map((module) => <Badge key={module} tone="soft">{module}</Badge>)}</div>
+                            </Select>
+                        )
+                    }
+                >
+                    {projectsLoading ? (
+                        <div className="flex justify-center py-12">
+                            <Spinner label="Loading projects" className="h-5 w-5 text-accent" />
+                        </div>
+                    ) : !selectedProject ? (
+                        <EmptyState
+                            title="No projects available"
+                            description="No authorized projects have been assigned to this account yet."
+                            icon={<FileText className="mx-auto h-5 w-5" />}
+                        />
+                    ) : (() => {
+                        const accounts = projectCredentials !== null ? testAccounts(projectCredentials) : [];
+                        const hasCredentials = Boolean(selectedProject.has_testing_credentials);
+                        const hasDetails = Boolean(
+                            selectedProject.testing_url ||
+                            selectedProject.testing_base_url ||
+                            hasCredentials ||
+                            selectedProject.testing_modules?.length > 0 ||
+                            selectedProject.testing_notes,
+                        );
+
+                        if (!hasDetails) {
+                            return (
+                                <EmptyState
+                                    title="No handoff details yet"
+                                    description={`No testing URLs, credentials, or QA notes have been added for ${selectedProject.name}.`}
+                                    icon={<FileText className="mx-auto h-5 w-5" />}
+                                />
+                            );
+                        }
+
+                        return (
+                            <div className="grid gap-3.5 sm:grid-cols-2">
+                                {selectedProject.testing_url && (
+                                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-subtle/60 p-4 transition-colors hover:border-line-strong">
+                                        <div className="min-w-0">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Test application</p>
+                                            <a
+                                                href={selectedProject.testing_url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="mt-1 inline-flex max-w-full items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
+                                            >
+                                                <span className="truncate">{selectedProject.testing_url}</span>
+                                                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                            </a>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => copyText(selectedProject.testing_url, 'Test URL')}
+                                            className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-line bg-panel text-muted hover:border-line-strong hover:text-ink-bright cursor-pointer transition-colors"
+                                            title="Copy URL"
+                                            aria-label="Copy test application URL"
+                                        >
+                                            <Copy className="h-3.5 w-3.5" />
+                                        </button>
                                     </div>
                                 )}
+
+                                {selectedProject.testing_base_url && (
+                                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-subtle/60 p-4 transition-colors hover:border-line-strong">
+                                        <div className="min-w-0">
+                                            <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Base / API URL</p>
+                                            <a
+                                                href={selectedProject.testing_base_url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="mt-1 block truncate text-xs font-semibold text-accent hover:underline"
+                                            >
+                                                {selectedProject.testing_base_url}
+                                            </a>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => copyText(selectedProject.testing_base_url, 'Base API URL')}
+                                            className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-line bg-panel text-muted hover:border-line-strong hover:text-ink-bright cursor-pointer transition-colors"
+                                            title="Copy API URL"
+                                            aria-label="Copy base API URL"
+                                        >
+                                            <Copy className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+                                )}
+
+                                {hasCredentials && (
+                                    <div className="rounded-2xl border border-line bg-surface-subtle/60 p-4 sm:col-span-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Test account credentials</p>
+                                                <p className="mt-0.5 text-[11px] text-muted">Loaded on demand and never cached in the browser.</p>
+                                            </div>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                loading={credentialsLoading}
+                                                onClick={toggleProjectCredentials}
+                                            >
+                                                <KeyRound className="h-3.5 w-3.5" />
+                                                {projectCredentials !== null ? 'Hide credentials' : 'View credentials'}
+                                            </Button>
+                                        </div>
+                                        {credentialsError && (
+                                            <Alert tone="error" className="mt-3">{credentialsError}</Alert>
+                                        )}
+                                        {projectCredentials !== null && (
+                                            accounts.length > 0 ? (
+                                                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                                    {accounts.map((account, index) => (
+                                                        <section key={`${account.label || 'account'}-${index}`} className="space-y-2.5 rounded-2xl border border-line bg-panel p-4 text-xs">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <h3 className="font-bold text-ink-bright">{account.label || `Test account ${index + 1}`}</h3>
+                                                                <Badge tone="neutral">Test account</Badge>
+                                                            </div>
+                                                            {account.username && (
+                                                                <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle/60 px-3 py-2">
+                                                                    <div className="min-w-0">
+                                                                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">Username</span>
+                                                                        <code className="block truncate font-mono text-xs text-ink-bright">{account.username}</code>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => copyText(account.username, 'Username')}
+                                                                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted hover:border-line-strong hover:text-ink-bright cursor-pointer"
+                                                                        title="Copy username"
+                                                                        aria-label={`Copy username for ${account.label || 'test account'}`}
+                                                                    >
+                                                                        <Copy className="h-3 w-3" />
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                            {account.password && (
+                                                                <details className="group rounded-xl border border-line bg-surface-subtle/60 px-3 py-2">
+                                                                    <summary className="cursor-pointer select-none text-[11px] font-semibold text-accent hover:underline">
+                                                                        Show password
+                                                                    </summary>
+                                                                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/60 pt-2">
+                                                                        <code className="min-w-0 break-all font-mono text-xs text-ink-bright">{account.password}</code>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => copyText(account.password, 'Password')}
+                                                                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted hover:border-line-strong hover:text-ink-bright cursor-pointer"
+                                                                            title="Copy password"
+                                                                            aria-label={`Copy password for ${account.label || 'test account'}`}
+                                                                        >
+                                                                            <Copy className="h-3 w-3" />
+                                                                        </button>
+                                                                    </div>
+                                                                </details>
+                                                            )}
+                                                        </section>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <p className="mt-3 text-xs text-muted">No test account entries were found for this project.</p>
+                                            )
+                                        )}
+                                    </div>
+                                )}
+
+                                {selectedProject.testing_modules?.length > 0 && (
+                                    <div className="rounded-2xl border border-line bg-surface-subtle/60 p-4 sm:col-span-2">
+                                        <p className="mb-2.5 text-[10px] font-bold uppercase tracking-wider text-muted">Modules in scope</p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {selectedProject.testing_modules.map((module) => (
+                                                <Badge key={module} tone="soft">{module}</Badge>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
                                 {selectedProject.testing_notes && (
-                                    <div className="rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 sm:col-span-2">
-                                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">Build notes & instructions</p>
+                                    <div className="rounded-2xl border border-line bg-surface-subtle/60 p-4 sm:col-span-2">
+                                        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">Build notes &amp; instructions</p>
                                         <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink">{selectedProject.testing_notes}</p>
                                     </div>
                                 )}
-                                {!selectedProject.testing_url && !selectedProject.testing_base_url && !testAccounts(selectedProject.testing_credentials).length && !selectedProject.testing_modules?.length && !selectedProject.testing_notes && (
-                                    <p className="text-xs text-muted sm:col-span-2">No handoff details have been added for this project yet.</p>
-                                )}
                             </div>
-                        </Card>
-                    )}
-                </>
+                        );
+                    })()}
+                </Card>
             )}
             {tab === 'bugs' && (
                 <>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <Stat label="Total bugs" value={stats?.total ?? '—'} hint={`${stats?.projects ?? 0} project(s)`} />
-                        <Stat label="Open" value={stats?.open ?? '—'} hint={`${stats?.by_status?.in_progress ?? 0} in progress`} tone="soft" />
-                        <Stat label="Critical priority" value={stats?.by_priority?.critical ?? '—'} hint="Needs immediate attention" />
-                        <Stat label="Validated" value={stats?.validated ?? '—'} hint={`${stats?.unvalidated ?? 0} awaiting validation`} tone="accent" />
+                    <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                        <Stat
+                            label="Total bugs"
+                            value={stats?.total ?? '—'}
+                            hint={`${projects.length} authorized ${projects.length === 1 ? 'project' : 'projects'}`}
+                            icon={Bug}
+                        />
+                        <Stat
+                            label="Open"
+                            value={stats?.open ?? '—'}
+                            hint={`${stats?.by_status?.in_progress ?? 0} in progress`}
+                            icon={CircleDot}
+                        />
+                        <Stat
+                            label="Critical priority"
+                            value={stats?.by_priority?.critical ?? '—'}
+                            hint="Needs immediate attention"
+                            tone={stats?.by_priority?.critical > 0 ? 'danger' : 'neutral'}
+                            icon={AlertTriangle}
+                        />
+                        <Stat
+                            label="Validated"
+                            value={stats?.validated ?? '—'}
+                            hint={`${stats?.unvalidated ?? 0} awaiting validation`}
+                            tone="success"
+                            icon={ShieldCheck}
+                        />
                     </div>
 
                     <Card
                         title="Bug register"
                         description="Search and filter defects across authorized projects."
                         actions={
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="hidden text-[11px] text-muted sm:inline">
-                                    {meta ? `${meta.total ?? meta.from ?? 0} record(s)` : ''}
-                                </span>
+                            <>
+                                {meta && (
+                                    <span className="inline-flex items-center rounded-full border border-line bg-surface-subtle px-2.5 py-1 text-[11px] font-semibold text-muted tabular-nums">
+                                        {totalRecords} {totalRecords === 1 ? 'record' : 'records'}
+                                    </span>
+                                )}
                                 <Button
                                     size="sm"
                                     variant="secondary"
                                     onClick={handleExportExcel}
-                                    loading={exporting}
-                                    className="text-xs"
+                                    loading={exportAction === 'excel'}
+                                    disabled={exportAction !== null && exportAction !== 'excel'}
                                     title="Export bug table to Microsoft Excel sheet (.xls)"
                                 >
-                                    <FileSpreadsheet className="h-3.5 w-3.5 mr-1 text-emerald-500" /> Excel Sheet
+                                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500" /> Excel Sheet
                                 </Button>
                                 <Button
                                     size="sm"
                                     variant="secondary"
                                     onClick={() => setGoogleSheetModal(true)}
-                                    loading={exporting}
-                                    className="text-xs"
+                                    loading={exportAction === 'csv' || exportAction === 'copy'}
+                                    disabled={exportAction === 'excel'}
                                     title="Export bug table for Google Sheets"
                                 >
-                                    <Download className="h-3.5 w-3.5 mr-1 text-accent" /> Google Sheet
+                                    <Download className="h-3.5 w-3.5 text-accent" /> Google Sheet
                                 </Button>
                                 <Button
                                     size="sm"
@@ -906,32 +1281,36 @@ export default function Testing() {
                                 >
                                     <RefreshCw className="h-3.5 w-3.5" /> Refresh
                                 </Button>
-                            </div>
+                            </>
                         }
                     >
-                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                            <div className="xl:col-span-2">
+                        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+                            <div className="sm:col-span-2 lg:col-span-3 2xl:col-span-2">
+                                <label htmlFor="bug-search" className="mb-1.5 block text-[11px] font-semibold text-muted">
+                                    Search
+                                </label>
                                 <SearchField
                                     id="bug-search"
                                     value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
+                                    onChange={(value) => setSearch(value)}
                                     placeholder="Bug ID, title, module, details, project…"
                                     onClear={() => setSearch('')}
+                                    inputClassName="rounded-2xl py-2.5 text-sm"
                                 />
                             </div>
-                            <Select label="Project" id="bug-project" value={projectId} onChange={(event) => setProjectId(event.target.value)} className="text-xs">
+                            <Select label="Project" id="bug-project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
                                 <option value="">All authorized projects</option>
                                 {projects.map((project) => (
                                     <option key={project.id} value={project.id}>{project.name}</option>
                                 ))}
                             </Select>
-                            <Select label="Status" id="bug-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="text-xs">
+                            <Select label="Status" id="bug-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                                 <option value="">All statuses</option>
                                 {BUG_STATUSES.map((status) => (
                                     <option key={status} value={status}>{humanise(status)}</option>
                                 ))}
                             </Select>
-                            <Select label="Priority" id="bug-priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} className="text-xs">
+                            <Select label="Priority" id="bug-priority" value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
                                 <option value="">All priorities</option>
                                 {['critical', 'high', 'medium', 'low'].map((priority) => (
                                     <option key={priority} value={priority}>{humanise(priority)}</option>
@@ -939,7 +1318,15 @@ export default function Testing() {
                             </Select>
                         </div>
 
-                        <div className="mt-5">
+                        {hasActiveFilters && (
+                            <div className="mt-3 flex items-center justify-end">
+                                <Button size="sm" variant="ghost" onClick={clearFilters}>
+                                    <RotateCcw className="h-3 w-3" /> Clear filters
+                                </Button>
+                            </div>
+                        )}
+
+                        <div className="mt-4">
                             {loading ? (
                                 <div className="flex justify-center py-12">
                                     <Spinner label="Loading bugs" className="h-5 w-5 text-accent" />
@@ -950,28 +1337,37 @@ export default function Testing() {
                                     description={
                                         projects.length === 0
                                             ? 'No projects are authorized for this account yet.'
-                                            : 'Adjust the filters or record the first bug for this project.'
+                                            : hasActiveFilters
+                                                ? 'No defects match your active filters. Try clearing them.'
+                                                : 'Record the first bug for this project to get started.'
                                     }
                                     icon={<Bug className="mx-auto h-5 w-5" />}
-                                />
+                                >
+                                    {hasActiveFilters ? (
+                                        <Button size="sm" variant="secondary" onClick={clearFilters}>
+                                            <RotateCcw className="h-3.5 w-3.5" /> Clear filters
+                                        </Button>
+                                    ) : projects.length > 0 ? (
+                                        <Button size="sm" onClick={openCreateBug}>
+                                            <Plus className="h-3.5 w-3.5" /> New bug
+                                        </Button>
+                                    ) : null}
+                                </EmptyState>
                             ) : (
                                 <TableContainer>
-                                    <Table className="min-w-[1600px] table-fixed">
+                                    <Table className="min-w-[820px] [&_th]:px-3 [&_td]:px-3 [&_th]:py-3 [&_td]:py-3">
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead className="whitespace-nowrap">Bug ID</TableHead>
-                                                <TableHead>No.</TableHead>
                                                 <TableHead>Project</TableHead>
                                                 <TableHead>Module</TableHead>
-                                                <TableHead className="w-[240px]">Bug title</TableHead>
-                                                <TableHead className="w-[280px]">Bug details</TableHead>
-                                                <TableHead>Priority</TableHead>
-                                                <TableHead>Status</TableHead>
-                                                <TableHead>Screenshot</TableHead>
-                                                <TableHead>Tester</TableHead>
-                                                <TableHead className="whitespace-nowrap">Created</TableHead>
+                                                <TableHead className="min-w-[220px]">Bug</TableHead>
+                                                <TableHead className="whitespace-nowrap">Priority</TableHead>
+                                                <TableHead className="whitespace-nowrap">Status</TableHead>
+                                                <TableHead className="whitespace-nowrap">Screenshot</TableHead>
+                                                <TableHead className="whitespace-nowrap">Tester</TableHead>
                                                 <TableHead className="whitespace-nowrap">Updated</TableHead>
-                                                <TableHead className="text-right">Actions</TableHead>
+                                                <TableHead align="right" className="whitespace-nowrap">Actions</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
@@ -979,26 +1375,43 @@ export default function Testing() {
                                                 const screenshotSrc = resolveApiAssetUrl(bug.screenshot_url);
                                                 return (
                                                     <TableRow key={bug.id}>
-                                                        <TableCell className="whitespace-nowrap font-mono font-bold text-accent">{bug.bug_id}</TableCell>
-                                                        <TableCell className="font-mono text-muted">{bug.number}</TableCell>
-                                                        <TableCell className="text-ink">{bug.project?.name || '—'}</TableCell>
-                                                        <TableCell className="max-w-[140px] truncate text-muted">{bug.module || '—'}</TableCell>
-                                                        <TableCell className="w-[240px] max-w-[240px] overflow-hidden">
-                                                            <div className="flex min-w-0 items-center gap-2">
-                                                            <button type="button" title={bug.title} onClick={() => setViewingBug(bug)} className="block min-w-0 flex-1 truncate text-left font-semibold text-ink-bright hover:text-accent cursor-pointer">
-                                                                {bug.title}
-                                                            </button>
-                                                            {bug.validated && (
-                                                                <span className="inline-flex shrink-0 align-middle text-emerald-600" title="Validated">
-                                                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                                                </span>
-                                                            )}
-                                                            </div>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            <div className="font-mono text-xs font-bold text-accent">{bug.bug_id}</div>
+                                                            <div className="font-mono text-[10px] text-muted-dim">#{bug.number}</div>
                                                         </TableCell>
-                                                        <TableCell className="w-[280px] max-w-[280px] overflow-hidden text-muted"><div className="truncate" title={bug.details || ''}>{bug.details || 'No details'}</div></TableCell>
-                                                        <TableCell><Badge tone={PRIORITY_TONES[bug.priority] || 'neutral'}>{humanise(bug.priority)}</Badge></TableCell>
-                                                        <TableCell><Badge tone={STATUS_TONES[bug.status] || 'neutral'}>{humanise(bug.status)}</Badge></TableCell>
-                                                        <TableCell>
+                                                        <TableCell className="max-w-[130px]">
+                                                            <span className="block truncate font-medium text-ink" title={bug.project?.name || ''}>{bug.project?.name || '—'}</span>
+                                                        </TableCell>
+                                                        <TableCell className="max-w-[110px]">
+                                                            <span className="block truncate text-muted" title={bug.module || ''}>{bug.module || '—'}</span>
+                                                        </TableCell>
+                                                        <TableCell className="max-w-[240px]">
+                                                            <div className="flex min-w-0 items-center gap-1.5">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setViewingBug(bug)}
+                                                                    title={bug.title}
+                                                                    className="min-w-0 truncate text-left font-semibold text-ink-bright hover:text-accent cursor-pointer transition-colors"
+                                                                >
+                                                                    {bug.title}
+                                                                </button>
+                                                                {bug.validated && (
+                                                                    <span className="shrink-0 text-emerald-600 dark:text-emerald-400" title="Validated">
+                                                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {bug.details && (
+                                                                <p className="mt-0.5 truncate text-[11px] text-muted" title={bug.details}>{bug.details}</p>
+                                                            )}
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            <Badge tone={PRIORITY_TONES[bug.priority] || 'neutral'}>{humanise(bug.priority)}</Badge>
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            <Badge tone={STATUS_TONES[bug.status] || 'neutral'}>{humanise(bug.status)}</Badge>
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
                                                             {screenshotSrc ? (
                                                                 <button
                                                                     type="button"
@@ -1017,19 +1430,41 @@ export default function Testing() {
                                                                 <span className="text-muted">—</span>
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="text-muted">{bug.tester_name || '—'}</TableCell>
-                                                        <TableCell className="whitespace-nowrap text-muted">{formatDate(bug.created_at) || '—'}</TableCell>
-                                                        <TableCell className="whitespace-nowrap text-muted">{formatDate(bug.updated_at) || '—'}</TableCell>
-                                                        <TableCell>
-                                                            <div className="flex items-center justify-end gap-1">
-                                                                <button type="button" onClick={() => setViewingBug(bug)} className="rounded-lg border border-line p-1.5 text-muted hover:text-ink cursor-pointer" title="View bug">
-                                                                    <Search className="h-3.5 w-3.5" />
+                                                        <TableCell className="max-w-[120px] whitespace-nowrap">
+                                                            <span className="block truncate text-muted">{bug.tester_name || '—'}</span>
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            <div className="text-[11px] font-medium text-ink">{formatDate(bug.updated_at) || '—'}</div>
+                                                            <div className="text-[10px] text-muted-dim">Created {formatDate(bug.created_at) || '—'}</div>
+                                                        </TableCell>
+                                                        <TableCell align="right" className="whitespace-nowrap">
+                                                            <div className="inline-flex items-center justify-end gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setViewingBug(bug)}
+                                                                    className="grid h-7 w-7 place-items-center rounded-lg border border-line bg-panel text-muted hover:border-line-strong hover:bg-surface-subtle hover:text-ink-bright cursor-pointer transition-colors"
+                                                                    title="View bug details"
+                                                                    aria-label={`View ${bug.bug_id}`}
+                                                                >
+                                                                    <Eye className="h-3.5 w-3.5" />
                                                                 </button>
-                                                                <button type="button" onClick={() => openEditBug(bug)} className="rounded-lg border border-line p-1.5 text-muted hover:text-ink cursor-pointer" title="Edit bug">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openEditBug(bug)}
+                                                                    className="grid h-7 w-7 place-items-center rounded-lg border border-line bg-panel text-muted hover:border-line-strong hover:bg-surface-subtle hover:text-ink-bright cursor-pointer transition-colors"
+                                                                    title="Edit bug"
+                                                                    aria-label={`Edit ${bug.bug_id}`}
+                                                                >
                                                                     <Pencil className="h-3.5 w-3.5" />
                                                                 </button>
                                                                 {(bug.created_by?.id === user?.id || !isTester) && (
-                                                                    <button type="button" onClick={() => deleteBug(bug)} className="rounded-lg border border-line p-1.5 text-muted hover:text-danger cursor-pointer" title="Delete bug">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => deleteBug(bug)}
+                                                                        className="grid h-7 w-7 place-items-center rounded-lg border border-line bg-panel text-muted hover:border-danger/30 hover:bg-danger/10 hover:text-danger cursor-pointer transition-colors"
+                                                                        title="Delete bug"
+                                                                        aria-label={`Delete ${bug.bug_id}`}
+                                                                    >
                                                                         <Trash2 className="h-3.5 w-3.5" />
                                                                     </button>
                                                                 )}
@@ -1044,8 +1479,10 @@ export default function Testing() {
                             )}
                         </div>
 
-                        <div className="mt-4 flex items-center justify-between gap-3 border-t border-line/60 pt-3 text-xs text-muted">
-                            <span>Page {meta?.current_page || 1} of {totalPages}</span>
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/60 pt-3 text-xs text-muted">
+                            <span className="tabular-nums">
+                                {totalRecords > 0 ? `${recordRange} · Page ${meta?.current_page || 1} of ${totalPages}` : `Page 1 of 1`}
+                            </span>
                             <div className="flex items-center gap-2">
                                 <Button size="sm" variant="secondary" disabled={!meta || meta.current_page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>
                                     <ChevronLeft className="h-3.5 w-3.5" /> Previous
@@ -1069,8 +1506,9 @@ export default function Testing() {
                         </Button>
                     }
                 >
-                    <div className="mb-4 rounded-2xl border border-line bg-surface-subtle/60 p-3 text-[11px] text-muted">
-                        Tester accounts are server-side restricted to the Testing API. Revoking an invitation deletes the tester's active sessions immediately.
+                    <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-line bg-surface-subtle/60 p-3.5 text-[11px] leading-relaxed text-muted">
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                        <span>Tester accounts are server-side restricted to the Testing API. Revoking an invitation deletes the tester's active sessions immediately.</span>
                     </div>
 
                     {invitationsLoading ? (
@@ -1079,43 +1517,52 @@ export default function Testing() {
                         <EmptyState title="No testers invited" description="Invite a tester and assign the projects they may work on." icon={<KeyRound className="mx-auto h-5 w-5" />} />
                     ) : (
                         <TableContainer>
-                            <Table className="min-w-[860px]">
+                            <Table className="min-w-[780px] [&_th]:px-3 [&_td]:px-3 [&_th]:py-3 [&_td]:py-3">
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Tester</TableHead>
                                         <TableHead>Email</TableHead>
-                                        <TableHead>Status</TableHead>
-                                        <TableHead>Key</TableHead>
+                                        <TableHead className="whitespace-nowrap">Status</TableHead>
+                                        <TableHead className="whitespace-nowrap">Key</TableHead>
                                         <TableHead>Projects</TableHead>
-                                        <TableHead>Last login</TableHead>
-                                        <TableHead className="text-right">Actions</TableHead>
+                                        <TableHead className="whitespace-nowrap">Last login</TableHead>
+                                        <TableHead align="right" className="whitespace-nowrap">Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {invitations.map((invitation) => (
                                         <TableRow key={invitation.id}>
-                                            <TableCell className="font-semibold text-ink-bright">{invitation.name}</TableCell>
-                                            <TableCell className="text-muted">{invitation.email}</TableCell>
-                                            <TableCell>
+                                            <TableCell className="whitespace-nowrap font-semibold text-ink-bright">{invitation.name}</TableCell>
+                                            <TableCell className="max-w-[200px] text-muted">
+                                                <span className="block truncate" title={invitation.email}>{invitation.email}</span>
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap">
                                                 <Badge tone={invitation.status === 'active' ? 'success' : invitation.status === 'revoked' ? 'danger' : 'warning'}>
                                                     {invitation.status === 'pending' ? 'Invited' : humanise(invitation.status)}
                                                 </Badge>
                                             </TableCell>
-                                            <TableCell className="font-mono text-muted">••••{invitation.key_hint}</TableCell>
-                                            <TableCell className="max-w-[210px]">
-                                                <span className="text-muted">{(invitation.projects || []).map((project) => project.name).join(', ') || '—'}</span>
+                                            <TableCell className="whitespace-nowrap font-mono text-muted">••••{invitation.key_hint}</TableCell>
+                                            <TableCell className="max-w-[240px]">
+                                                {(invitation.projects || []).length > 0 ? (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {invitation.projects.map((project) => (
+                                                            <Badge key={project.id} tone="soft">{project.name}</Badge>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-muted">—</span>
+                                                )}
                                             </TableCell>
-                                            <TableCell className="text-muted">{formatDate(invitation.last_used_at) || 'Never'}</TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                                    <Button size="sm" variant="ghost" onClick={() => openAccessEditor(invitation)} className="px-2 py-1">Projects</Button>
+                                            <TableCell className="whitespace-nowrap text-muted">{formatDate(invitation.last_used_at) || 'Never'}</TableCell>
+                                            <TableCell align="right" className="whitespace-nowrap">
+                                                <div className="inline-flex items-center justify-end gap-1.5">
+                                                    <Button size="sm" variant="ghost" onClick={() => openAccessEditor(invitation)}>Projects</Button>
                                                     {invitation.status !== 'revoked' && (
                                                         <>
-                                                            <Button size="sm" variant="secondary" onClick={() => rotateKey(invitation)} className="px-2 py-1">Rotate key</Button>
-                                                            <Button size="sm" variant="danger" onClick={() => revokeInvitation(invitation)} className="px-2 py-1">Revoke</Button>
+                                                            <Button size="sm" variant="secondary" onClick={() => rotateKey(invitation)}>Rotate key</Button>
+                                                            <Button size="sm" variant="danger" onClick={() => revokeInvitation(invitation)}>Revoke</Button>
                                                         </>
                                                     )}
-                                                    <Button size="sm" variant="danger" onClick={() => deleteInvitation(invitation)} className="px-2 py-1" title="Permanently delete tester"><Trash2 className="h-3.5 w-3.5" /> Delete</Button>
                                                 </div>
                                             </TableCell>
                                         </TableRow>
@@ -1131,9 +1578,18 @@ export default function Testing() {
             <Modal
                 isOpen={Boolean(bugModal)}
                 onClose={closeBugModal}
+                size="lg"
                 title={bugModal === 'create' ? 'Record a bug' : `Edit ${bugModal?.bug_id || 'bug'}`}
+                footer={
+                    <>
+                        <Button type="button" variant="secondary" onClick={closeBugModal}>Cancel</Button>
+                        <Button type="submit" form="bug-modal-form" loading={savingBug}>
+                            {bugModal === 'create' ? 'Create bug' : 'Save changes'}
+                        </Button>
+                    </>
+                }
             >
-                <form onSubmit={submitBug} onPaste={handleBugFormPaste} className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto pr-1">
+                <form id="bug-modal-form" onSubmit={submitBug} onPaste={handleBugFormPaste} className="flex flex-col gap-4">
                     <Select
                         label="Project"
                         id="bug-form-project"
@@ -1148,24 +1604,27 @@ export default function Testing() {
                         ))}
                     </Select>
 
-                    <Field
-                        label="Bug title"
-                        id="bug-form-title"
-                        value={bugForm.title}
-                        onChange={(event) => setBugForm({ ...bugForm, title: event.target.value })}
-                        error={bugErrors.title?.[0]}
-                        placeholder="Short, specific summary of the failure"
-                        required
-                    />
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        <Field
+                            label="Bug title"
+                            id="bug-form-title"
+                            value={bugForm.title}
+                            onChange={(event) => setBugForm({ ...bugForm, title: event.target.value })}
+                            error={bugErrors.title?.[0]}
+                            placeholder="Short, specific summary of the failure"
+                            className="sm:col-span-2"
+                            required
+                        />
 
-                    <Field
-                        label="Module (optional)"
-                        id="bug-form-module"
-                        value={bugForm.module}
-                        onChange={(event) => setBugForm({ ...bugForm, module: event.target.value })}
-                        error={bugErrors.module?.[0]}
-                        placeholder="e.g. Auth, Checkout, Dashboard, Reports"
-                    />
+                        <Field
+                            label="Module (optional)"
+                            id="bug-form-module"
+                            value={bugForm.module}
+                            onChange={(event) => setBugForm({ ...bugForm, module: event.target.value })}
+                            error={bugErrors.module?.[0]}
+                            placeholder="e.g. Auth, Checkout"
+                        />
+                    </div>
 
                     <Textarea
                         label="Bug details"
@@ -1191,7 +1650,7 @@ export default function Testing() {
                     </div>
 
                     {!isTester && (
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid items-start gap-3 sm:grid-cols-2">
                             <Select
                                 label="Tester account"
                                 id="bug-form-tester"
@@ -1298,27 +1757,27 @@ export default function Testing() {
                         )}
                     </div>
 
-                    <label className="flex items-center gap-2 text-xs font-semibold text-muted">
+                    <label className="flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-ink">
                         <input
                             type="checkbox"
                             checked={bugForm.validated}
                             onChange={(event) => setBugForm({ ...bugForm, validated: event.target.checked })}
-                            className="h-4 w-4 rounded border-line accent-[#111317]"
+                            className="h-4 w-4 rounded border-line accent-[#111317] dark:accent-[#d8f95a]"
                         />
                         Mark as validated
                     </label>
-
-                    <div className="flex justify-end gap-2 border-t border-line pt-3">
-                        <Button type="button" variant="secondary" onClick={closeBugModal}>Cancel</Button>
-                        <Button type="submit" loading={savingBug}>{bugModal === 'create' ? 'Create bug' : 'Save changes'}</Button>
-                    </div>
                 </form>
             </Modal>
 
             {/* Bug detail modal */}
-            <Modal isOpen={Boolean(viewingBug)} onClose={() => setViewingBug(null)} title={viewingBug ? `${viewingBug.bug_id} · ${viewingBug.title}` : ''}>
+            <Modal
+                isOpen={Boolean(viewingBug)}
+                onClose={() => setViewingBug(null)}
+                size="lg"
+                title={viewingBug ? `${viewingBug.bug_id} · ${viewingBug.title}` : ''}
+            >
                 {viewingBug && (
-                    <div className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto pr-1 text-xs">
+                    <div className="flex flex-col gap-4 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
                             <Badge tone={PRIORITY_TONES[viewingBug.priority] || 'neutral'}>{humanise(viewingBug.priority)}</Badge>
                             <Badge tone={STATUS_TONES[viewingBug.status] || 'neutral'}>{humanise(viewingBug.status)}</Badge>
@@ -1330,7 +1789,7 @@ export default function Testing() {
                         </div>
 
                         <div className="rounded-2xl border border-line bg-surface-subtle/60 p-4">
-                            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">Bug details</p>
+                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">Bug details</p>
                             <p className="whitespace-pre-wrap leading-relaxed text-ink">{viewingBug.details || 'No details recorded.'}</p>
                         </div>
 
@@ -1355,25 +1814,32 @@ export default function Testing() {
                                     <img
                                         src={resolveApiAssetUrl(viewingBug.screenshot_url)}
                                         alt={`Screenshot for ${viewingBug.bug_id}`}
-                                        className="max-h-64 w-full object-contain"
+                                        className="max-h-72 w-full object-contain"
                                     />
                                 </button>
                             </div>
                         )}
 
                         <div className="rounded-2xl border border-line bg-surface-subtle/60 p-4">
-                            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted">Testing notes & validation</p>
+                            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-muted">Testing notes &amp; validation</p>
                             <p className="whitespace-pre-wrap leading-relaxed text-ink">{viewingBug.testing_notes || 'No testing notes yet.'}</p>
-                            <p className="mt-2 text-[11px] text-muted">
-                                Tester: {viewingBug.tester_name || 'Unassigned'} · Created by {viewingBug.created_by?.name || '—'} · Updated {formatDate(viewingBug.updated_at)}
-                            </p>
+                            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-line/60 pt-2.5 text-[11px] text-muted">
+                                <span>Tester: <strong className="font-semibold text-ink">{viewingBug.tester_name || 'Unassigned'}</strong></span>
+                                <span>Created by: <strong className="font-semibold text-ink">{viewingBug.created_by?.name || '—'}</strong></span>
+                                <span>Updated: <strong className="font-semibold text-ink">{formatDate(viewingBug.updated_at)}</strong></span>
+                            </div>
                         </div>
 
-                        <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
                             {viewingBug.github_links?.length > 0 && (
                                 <span className="mr-auto text-[11px] text-muted">
                                     {viewingBug.github_links.length} GitHub association(s)
                                 </span>
+                            )}
+                            {(viewingBug.created_by?.id === user?.id || !isTester) && (
+                                <Button size="sm" variant="danger" onClick={() => deleteBug(viewingBug)}>
+                                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                                </Button>
                             )}
                             <Button size="sm" variant="secondary" onClick={() => { const bug = viewingBug; setViewingBug(null); openEditBug(bug); }}>
                                 <Pencil className="h-3.5 w-3.5" /> Edit
@@ -1390,6 +1856,7 @@ export default function Testing() {
             <Modal
                 isOpen={Boolean(lightboxBug)}
                 onClose={() => setLightboxBug(null)}
+                size="xl"
                 title={lightboxBug ? `${lightboxBug.bug_id} · Screenshot` : 'Screenshot'}
             >
                 {lightboxBug?.screenshot_url && (
@@ -1398,11 +1865,11 @@ export default function Testing() {
                             <img
                                 src={resolveApiAssetUrl(lightboxBug.screenshot_url)}
                                 alt={`Screenshot for ${lightboxBug.bug_id}`}
-                                className="max-h-[65vh] w-full rounded-xl object-contain"
+                                className="max-h-[70vh] w-full rounded-xl object-contain"
                             />
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="truncate text-muted">{lightboxBug.title}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="min-w-0 truncate text-muted">{lightboxBug.title}</span>
                             <a
                                 href={resolveApiAssetUrl(lightboxBug.screenshot_url)}
                                 target="_blank"
@@ -1417,8 +1884,25 @@ export default function Testing() {
             </Modal>
 
             {/* Invite tester modal */}
-            <Modal isOpen={inviteModal} onClose={() => setInviteModal(false)} title="Invite a tester">
-                <form onSubmit={createInvitation} className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto pr-1">
+            <Modal
+                isOpen={inviteModal}
+                onClose={closeInviteModal}
+                title="Invite a tester"
+                footer={
+                    <>
+                        <Button type="button" variant="secondary" onClick={closeInviteModal}>Cancel</Button>
+                        <Button
+                            type="submit"
+                            form="invite-tester-form"
+                            loading={savingInvite}
+                            disabled={inviteForm.project_ids.length === 0}
+                        >
+                            <KeyRound className="h-3.5 w-3.5" /> Create access key
+                        </Button>
+                    </>
+                }
+            >
+                <form id="invite-tester-form" onSubmit={createInvitation} className="flex flex-col gap-4">
                     <Field
                         label="Tester name"
                         id="invite-name"
@@ -1437,7 +1921,34 @@ export default function Testing() {
                         hint="A dedicated email. Team accounts cannot be converted into testers."
                         required
                     />
-                    <p className="rounded-xl border border-line bg-surface-subtle/60 p-3 text-xs text-muted">The tester starts without project access. Assign projects later from the tester list using the Projects action.</p>
+                    <div>
+                        <p className="mb-2 text-[11px] font-semibold text-muted">Authorized projects</p>
+                        <div className="grid max-h-56 gap-2 overflow-y-auto rounded-2xl border border-line bg-surface-subtle/60 p-3 sm:grid-cols-2">
+                            {projects.length === 0 && <p className="text-xs text-muted">Create a project first.</p>}
+                            {projects.map((project) => {
+                                const checked = inviteForm.project_ids.includes(project.id);
+                                return (
+                                    <label
+                                        key={project.id}
+                                        className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                                            checked
+                                                ? 'border-[#b8dd3a]/70 bg-[#d8f95a]/15 font-semibold text-ink-bright'
+                                                : 'border-line bg-panel text-ink hover:border-line-strong'
+                                        }`}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => toggleProject('project_ids', project.id)}
+                                            className="h-4 w-4 shrink-0 accent-[#111317] dark:accent-[#d8f95a]"
+                                        />
+                                        <span className="truncate">{project.name}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        {inviteErrors.project_ids && <p className="mt-1 text-xs text-danger">{inviteErrors.project_ids[0]}</p>}
+                    </div>
                     <Field
                         label="Access expires (optional)"
                         id="invite-expires"
@@ -1447,35 +1958,40 @@ export default function Testing() {
                         error={inviteErrors.expires_at?.[0]}
                         hint="Leave blank for access that does not expire."
                     />
-                    <div className="flex justify-end gap-2 border-t border-line pt-3">
-                        <Button type="button" variant="secondary" onClick={() => setInviteModal(false)}>Cancel</Button>
-                        <Button type="submit" loading={savingInvite}>
-                            <KeyRound className="h-3.5 w-3.5" /> Create access key
-                        </Button>
-                    </div>
                 </form>
             </Modal>
 
             {/* Project access editor */}
-            <Modal isOpen={Boolean(editingAccess)} onClose={() => setEditingAccess(null)} title={`Projects for ${editingAccess?.name || ''}`}>
+            <Modal isOpen={Boolean(editingAccess)} onClose={() => { if (!savingAccess) { setEditingAccess(null); setAccessError(null); } }} title={`Projects for ${editingAccess?.name || ''}`}>
                 <form onSubmit={saveAccess} className="flex flex-col gap-4">
-                    <p className="text-xs text-muted">Changing this list immediately narrows or widens what the tester can access. Clear all selections to remove project access.</p>
-                    <div className="grid gap-2 rounded-2xl border border-line bg-surface-subtle/60 p-3 sm:grid-cols-2">
-                        {projects.map((project) => (
-                            <label key={project.id} className="flex items-center gap-2 text-xs text-ink">
-                                <input
-                                    type="checkbox"
-                                    checked={accessProjectIds.includes(project.id)}
-                                    onChange={() => setAccessProjectIds((current) => current.includes(project.id) ? current.filter((id) => id !== project.id) : [...current, project.id])}
-                                    className="h-4 w-4 accent-[#111317]"
-                                />
-                                {project.name}
-                            </label>
-                        ))}
+                    <p className="text-xs text-muted">Changing this list immediately narrows or widens what the tester can access.</p>
+                    {accessError && <Alert tone="error">{accessError}</Alert>}
+                    <div className="grid max-h-56 gap-2 overflow-y-auto rounded-2xl border border-line bg-surface-subtle/60 p-3 sm:grid-cols-2">
+                        {projects.map((project) => {
+                            const checked = accessProjectIds.includes(project.id);
+                            return (
+                                <label
+                                    key={project.id}
+                                    className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                                        checked
+                                            ? 'border-[#b8dd3a]/70 bg-[#d8f95a]/15 font-semibold text-ink-bright'
+                                            : 'border-line bg-panel text-ink hover:border-line-strong'
+                                    }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => setAccessProjectIds((current) => current.includes(project.id) ? current.filter((id) => id !== project.id) : [...current, project.id])}
+                                        className="h-4 w-4 shrink-0 accent-[#111317] dark:accent-[#d8f95a]"
+                                    />
+                                    <span className="truncate">{project.name}</span>
+                                </label>
+                            );
+                        })}
                     </div>
-                    <div className="flex justify-end gap-2 border-t border-line pt-3">
-                        <Button type="button" variant="secondary" onClick={() => setEditingAccess(null)}>Cancel</Button>
-                        <Button type="submit">Save access</Button>
+                    <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                        <Button type="button" variant="secondary" disabled={savingAccess} onClick={() => { setEditingAccess(null); setAccessError(null); }}>Cancel</Button>
+                        <Button type="submit" loading={savingAccess} disabled={accessProjectIds.length === 0}>Save access</Button>
                     </div>
                 </form>
             </Modal>
@@ -1486,13 +2002,13 @@ export default function Testing() {
                 onClose={() => setGoogleSheetModal(false)}
                 title="Export Bugs to Google Sheets"
             >
-                <div className="space-y-4 pt-1">
-                    <div className="rounded-xl border border-line bg-surface-subtle/60 p-4 space-y-3">
+                <div className="space-y-4">
+                    <div className="space-y-3 rounded-2xl border border-line bg-surface-subtle/60 p-4">
                         <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-500">
                                 <FileSpreadsheet className="h-5 w-5" />
                             </div>
-                            <div>
+                            <div className="min-w-0">
                                 <h4 className="text-xs font-bold text-ink-bright">Google Sheets Ready Export</h4>
                                 <p className="text-[11px] text-muted">
                                     Export bug records from your authorized projects into Google Sheets format.
@@ -1500,16 +2016,16 @@ export default function Testing() {
                             </div>
                         </div>
 
-                        <div className="grid gap-2 sm:grid-cols-2 pt-2">
+                        <div className="grid gap-2 pt-2 sm:grid-cols-2">
                             <Button
                                 variant="primary"
                                 onClick={() => {
                                     handleDownloadGoogleSheetCsv();
                                     setGoogleSheetModal(false);
                                 }}
-                                className="text-xs justify-center"
+                                className="justify-center whitespace-nowrap"
                             >
-                                <Download className="h-3.5 w-3.5 mr-1.5" /> Download CSV for Sheets
+                                <Download className="h-3.5 w-3.5" /> Download CSV
                             </Button>
 
                             <Button
@@ -1518,14 +2034,14 @@ export default function Testing() {
                                     handleCopyForGoogleSheet();
                                     setGoogleSheetModal(false);
                                 }}
-                                className="text-xs justify-center"
+                                className="justify-center whitespace-nowrap"
                             >
-                                <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy Data (Paste to Sheet)
+                                <Copy className="h-3.5 w-3.5" /> Copy for Sheets
                             </Button>
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between rounded-xl border border-line bg-surface p-3.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface-subtle/40 p-3.5 text-xs">
                         <span className="text-muted">Create a new sheet in browser:</span>
                         <a
                             href="https://sheets.new"
@@ -1537,7 +2053,7 @@ export default function Testing() {
                         </a>
                     </div>
 
-                    <div className="flex justify-end pt-2 border-t border-line/60">
+                    <div className="flex justify-end border-t border-line/60 pt-3">
                         <Button variant="ghost" onClick={() => setGoogleSheetModal(false)}>
                             Close
                         </Button>

@@ -227,13 +227,44 @@ html, body, .bg-ambient-surface, .bg-tech-mesh, .bg-swiss-grid {
     border-radius: 9999px;
 }
 
+.modal-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+}
+
+.modal-scroll::-webkit-scrollbar {
+    width: 8px;
+}
+
+.modal-scroll::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: 10px;
+}
+
+.modal-scroll::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.modal-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-dim);
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
 @keyframes fadeIn {
     from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
+    to { opacity: 1; transform: none; }
 }
 
 .animate-fade-in {
-    animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }

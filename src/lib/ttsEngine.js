@@ -21,6 +21,7 @@ class NaturalTtsEngine {
     constructor() {
         this.audioCtx = null;
         this.activeSource = null;
+        this.activeBus = null;
         this.activeAudio = null;
         this.activeUtterances = [];
         this.keepAliveTimer = null;
@@ -28,12 +29,28 @@ class NaturalTtsEngine {
         this.isPaused = false;
         this.listeners = new Set();
         this.currentText = '';
+        this._speakEpoch = 0;
+        this._outputDeviceId = '';
+        this._volume = 1.15;
+
+        try {
+            const savedSpeaker = localStorage.getItem('juju_speaker_device_id');
+            if (savedSpeaker) this._outputDeviceId = savedSpeaker;
+            const savedVol = parseFloat(localStorage.getItem('juju_speaker_volume'));
+            if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1.5) {
+                this._volume = savedVol;
+            }
+        } catch { /* ignore */ }
 
         this.settings = {
             voice: 'Aoede',
             rate: 1.0,
             pitch: 1.0,
         };
+        try {
+            const savedVoice = localStorage.getItem('juju_voice_name');
+            if (savedVoice) this.settings.voice = savedVoice;
+        } catch { /* ignore */ }
 
         this.cachedVoices = [];
         if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -43,6 +60,31 @@ class NaturalTtsEngine {
                     this.cachedVoices = window.speechSynthesis.getVoices() || [];
                 };
             } catch { /* ignore */ }
+        }
+    }
+
+    async setOutputDevice(deviceId) {
+        this._outputDeviceId = deviceId || '';
+        if (this.audioCtx && typeof this.audioCtx.setSinkId === 'function') {
+            try {
+                await this.audioCtx.setSinkId(this._outputDeviceId || '');
+                return true;
+            } catch {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    setVolume(vol) {
+        const clamped = Math.max(0, Math.min(1.5, Number.isFinite(Number(vol)) ? Number(vol) : 1.15));
+        this._volume = clamped;
+        if (this._gainNode && this.audioCtx && this.audioCtx.state !== 'closed') {
+            try {
+                this._gainNode.gain.setTargetAtTime(clamped, this.audioCtx.currentTime, 0.02);
+            } catch {
+                this._gainNode.gain.value = clamped;
+            }
         }
     }
 
@@ -102,18 +144,89 @@ class NaturalTtsEngine {
         if (!this.audioCtx || this.audioCtx.state === 'closed') {
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
             if (AudioContextClass) {
-                this.audioCtx = new AudioContextClass();
+                this.audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+                if (this._outputDeviceId && typeof this.audioCtx.setSinkId === 'function') {
+                    this.audioCtx.setSinkId(this._outputDeviceId).catch(() => {});
+                }
             }
         }
-        if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        if (this.audioCtx && this.audioCtx.state !== 'running' && this.audioCtx.state !== 'closed') {
             this.audioCtx.resume().catch(() => {});
         }
         return this.audioCtx;
     }
 
+    _buildDspChain(audioCtx) {
+        // 1. High-Pass (85Hz): Cuts small-speaker rumble & DC thump
+        const highPass = audioCtx.createBiquadFilter();
+        highPass.type = 'highpass';
+        highPass.frequency.value = 85;
+        highPass.Q.value = 0.7;
+
+        // 2. Subtle Warmth (200Hz, +1.5dB)
+        const chestWarmth = audioCtx.createBiquadFilter();
+        chestWarmth.type = 'peaking';
+        chestWarmth.frequency.value = 200;
+        chestWarmth.Q.value = 0.9;
+        chestWarmth.gain.value = 1.5;
+
+        // 3. De-box (420Hz, -1.0dB)
+        const deBox = audioCtx.createBiquadFilter();
+        deBox.type = 'peaking';
+        deBox.frequency.value = 420;
+        deBox.Q.value = 1.2;
+        deBox.gain.value = -1.0;
+
+        // 4. Vocal Intelligibility & Presence (2800Hz, +2.2dB)
+        const presence = audioCtx.createBiquadFilter();
+        presence.type = 'peaking';
+        presence.frequency.value = 2800;
+        presence.Q.value = 1.0;
+        presence.gain.value = 2.2;
+
+        // 5. High-Shelf Softener / De-Esser (7200Hz, -2.0dB)
+        const deEsser = audioCtx.createBiquadFilter();
+        deEsser.type = 'highshelf';
+        deEsser.frequency.value = 7200;
+        deEsser.gain.value = -2.0;
+
+        // 6. Gentle Vocal Leveler Compressor
+        const compressor = audioCtx.createDynamicsCompressor();
+        compressor.threshold.value = -16;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 2.5;
+        compressor.attack.value = 0.008;
+        compressor.release.value = 0.15;
+
+        // 7. Adjustable Call Speaker Gain
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.value = this._volume;
+        this._gainNode = gainNode;
+
+        // 8. True-Peak Brickwall Limiter (-1.0dB)
+        const limiter = audioCtx.createDynamicsCompressor();
+        limiter.threshold.value = -1.0;
+        limiter.knee.value = 0;
+        limiter.ratio.value = 20.0;
+        limiter.attack.value = 0.001;
+        limiter.release.value = 0.05;
+
+        highPass.connect(chestWarmth);
+        chestWarmth.connect(deBox);
+        deBox.connect(presence);
+        presence.connect(deEsser);
+        deEsser.connect(compressor);
+        compressor.connect(gainNode);
+        gainNode.connect(limiter);
+        limiter.connect(audioCtx.destination);
+
+        return highPass;
+    }
+
     async speak(rawText, callbacks = {}) {
         this.stop();
 
+        const epoch = this._speakEpoch;
         const cleaned = cleanForSpeech(rawText || '').trim();
         if (!cleaned && !callbacks.audio) return;
 
@@ -121,15 +234,17 @@ class NaturalTtsEngine {
         this._setSpeakingState(true, false);
         callbacks.onStart?.({ text: cleaned });
 
-        // Fast path: pre-synthesized neural audio
+        // Fast path: pre-synthesized neural audio (supports single clip or chunk array)
         if (callbacks.audio) {
             try {
-                await this._playNeuralAudioWithDSP(callbacks.audio, callbacks.mimeType || 'audio/wav', callbacks);
-                return;
+                const played = await this._playAudioSequence(callbacks.audio, callbacks.mimeType || 'audio/wav', callbacks, epoch);
+                if (played) return;
             } catch {
                 // fall through to synthesis
             }
         }
+
+        if (epoch !== this._speakEpoch) return;
 
         // Try backend neural TTS endpoint
         try {
@@ -138,27 +253,54 @@ class NaturalTtsEngine {
                 voice: callbacks.voice || this.settings.voice,
             });
 
-            if (!this.isPlaying || this.currentText !== cleaned) return;
+            if (epoch !== this._speakEpoch || !this.isPlaying || this.currentText !== cleaned) return;
 
             if (res?.success && res.audio) {
-                const audioData = Array.isArray(res.audio) ? res.audio[0] : res.audio;
-                await this._playNeuralAudioWithDSP(audioData, res.mime_type || 'audio/wav', callbacks);
-                return;
+                const played = await this._playAudioSequence(res.audio, res.mime_type || 'audio/wav', callbacks, epoch);
+                if (played) return;
             }
         } catch {
             // Neural backend unavailable; use high-fidelity browser natural voice
         }
 
-        this._speakWithHumanBrowserVoice(cleaned, callbacks);
+        if (epoch !== this._speakEpoch) return;
+        this._speakWithHumanBrowserVoice(cleaned, callbacks, epoch);
     }
 
-    async _playNeuralAudioWithDSP(base64Data, mimeType, callbacks) {
+    async _playAudioSequence(audioOrArray, mimeType, callbacks, epoch) {
+        const chunks = Array.isArray(audioOrArray) ? audioOrArray.filter(Boolean) : [audioOrArray];
+        if (!chunks.length) return false;
+
+        let anyPlayed = false;
+        for (let i = 0; i < chunks.length; i++) {
+            if (epoch !== this._speakEpoch) return true;
+            const isLast = i === chunks.length - 1;
+            const ok = await this._playNeuralAudioWithDSP(chunks[i], mimeType, isLast ? callbacks : null, epoch);
+            if (ok) anyPlayed = true;
+        }
+        if (anyPlayed && epoch === this._speakEpoch && this.isPlaying) {
+            this._setSpeakingState(false, false);
+            callbacks?.onEnd?.();
+        }
+        return anyPlayed;
+    }
+
+    async _playNeuralAudioWithDSP(base64Data, mimeType, callbacks, epoch) {
         const audioCtx = this._getAudioContext();
-        if (!audioCtx) return;
+        if (!audioCtx || epoch !== this._speakEpoch) return false;
+
+        if (audioCtx.state !== 'running') {
+            await Promise.race([
+                audioCtx.resume().catch(() => {}),
+                new Promise((resolve) => setTimeout(resolve, 180)),
+            ]);
+        }
+        if (epoch !== this._speakEpoch) return false;
 
         try {
             const binaryString = atob(base64Data);
             const len = binaryString.length;
+            if (!len) return false;
             const bytes = new Uint8Array(len);
             for (let i = 0; i < len; i++) {
                 bytes[i] = binaryString.charCodeAt(i);
@@ -191,86 +333,51 @@ class NaturalTtsEngine {
                 }
             }
 
-            if (!audioBuffer || !this.isPlaying) return;
+            if (!audioBuffer || epoch !== this._speakEpoch || !this.isPlaying) return false;
 
             const source = audioCtx.createBufferSource();
             source.buffer = audioBuffer;
             source.playbackRate.value = 1.0;
 
-            // 1. Sub-Rumble Cut (65Hz highpass, Q: 0.6) - Removes DC thump without muffling voice
-            const highPass = audioCtx.createBiquadFilter();
-            highPass.type = 'highpass';
-            highPass.frequency.value = 65;
-            highPass.Q.value = 0.6;
+            const bus = audioCtx.createGain();
+            bus.gain.setValueAtTime(1.0, audioCtx.currentTime);
+            const dspInput = this._buildDspChain(audioCtx);
 
-            // 2. Chest Warmth Peaking Filter (~220Hz, +2.8dB) - Eliminates tinny robotic edge
-            const chestWarmth = audioCtx.createBiquadFilter();
-            chestWarmth.type = 'peaking';
-            chestWarmth.frequency.value = 220;
-            chestWarmth.Q.value = 0.8;
-            chestWarmth.gain.value = 2.8;
-
-            // 3. Human Diction & Formant Presence (~2800Hz, +1.8dB) - Crystal clear Malayalam & English articulation
-            const presence = audioCtx.createBiquadFilter();
-            presence.type = 'peaking';
-            presence.frequency.value = 2800;
-            presence.Q.value = 1.0;
-            presence.gain.value = 1.8;
-
-            // 4. High-Shelf De-Esser / Anti-Aliasing Softener (~6800Hz, -3.2dB) - Removes harsh metallic sibilance
-            const deEsser = audioCtx.createBiquadFilter();
-            deEsser.type = 'highshelf';
-            deEsser.frequency.value = 6800;
-            deEsser.gain.value = -3.2;
-
-            // 5. Speech Dynamics Compressor - Natural conversational volume leveling
-            const compressor = audioCtx.createDynamicsCompressor();
-            compressor.threshold.value = -12;
-            compressor.knee.value = 8;
-            compressor.ratio.value = 2.5;
-            compressor.attack.value = 0.015;
-            compressor.release.value = 0.12;
-
-            // 6. Clean Vocal Gain
-            const gainNode = audioCtx.createGain();
-            gainNode.gain.value = 1.05;
-
-            // 7. Transparent Brickwall Peak Limiter (-0.5dB) - Prevents digital clipping
-            const limiter = audioCtx.createDynamicsCompressor();
-            limiter.threshold.value = -0.5;
-            limiter.knee.value = 0;
-            limiter.ratio.value = 20.0;
-            limiter.attack.value = 0.001;
-            limiter.release.value = 0.04;
-
-            source.connect(highPass);
-            highPass.connect(chestWarmth);
-            chestWarmth.connect(presence);
-            presence.connect(deEsser);
-            deEsser.connect(compressor);
-            compressor.connect(gainNode);
-            gainNode.connect(limiter);
-            limiter.connect(audioCtx.destination);
+            source.connect(bus);
+            bus.connect(dspInput);
 
             this.activeSource = source;
+            this.activeBus = bus;
 
             return new Promise((resolve) => {
-                source.onended = () => {
+                let settled = false;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
                     if (this.activeSource === source) {
                         this.activeSource = null;
-                        this._setSpeakingState(false, false);
-                        callbacks.onEnd?.();
+                        this.activeBus = null;
+                        if (callbacks) {
+                            this._setSpeakingState(false, false);
+                            callbacks.onEnd?.();
+                        }
                     }
-                    resolve();
+                    resolve(true);
                 };
+                source.onended = finish;
                 source.start(0);
+
+                // Safety fallback if AudioContext stays suspended on strict autoplay policies
+                if (audioCtx.state !== 'running') {
+                    setTimeout(finish, Math.max(300, Math.round(audioBuffer.duration * 1000) + 200));
+                }
             });
         } catch {
-            // fallback
+            return false;
         }
     }
 
-    _speakWithHumanBrowserVoice(text, callbacks) {
+    _speakWithHumanBrowserVoice(text, callbacks, epoch) {
         if (typeof window === 'undefined' || !window.speechSynthesis) {
             this._setSpeakingState(false, false);
             callbacks.onError?.(new Error('Speech synthesis not supported'));
@@ -283,11 +390,12 @@ class NaturalTtsEngine {
         const allVoices = window.speechSynthesis.getVoices() || this.cachedVoices || [];
         const hasMl = isMalayalam(text);
 
-        // Filter OUT robotic desktop SAPI voices
-        const naturalVoices = allVoices.filter((v) => {
+        // Filter OUT robotic desktop SAPI voices first; fall back to allVoices if none remain
+        const filteredNatural = allVoices.filter((v) => {
             const name = v.name.toLowerCase();
             return !name.includes('desktop') && !name.includes('espeak') && !name.includes('david') && !name.includes('zira');
         });
+        const naturalVoices = filteredNatural.length > 0 ? filteredNatural : allVoices;
 
         // 1. Search for native Malayalam neural voice
         let selectedVoice = null;
@@ -306,7 +414,7 @@ class NaturalTtsEngine {
                 (v.lang.includes('IN') || v.name.toLowerCase().includes('india') || v.name.toLowerCase().includes('neerja')) &&
                 (v.name.toLowerCase().includes('natural') || v.name.toLowerCase().includes('online') || v.name.toLowerCase().includes('neural'))
             ) || naturalVoices.find((v) =>
-                v.lang.startsWith('en') && (v.name.toLowerCase().includes('natural') || v.name.toLowerCase().includes('neural'))
+                v.lang.startsWith('en') && (v.name.toLowerCase().includes('natural') || v.name.toLowerCase().includes('neural') || v.name.toLowerCase().includes('google'))
             ) || naturalVoices[0];
 
             if (hasMl) {
@@ -335,11 +443,13 @@ class NaturalTtsEngine {
         }, 8500);
 
         const playChunk = (index) => {
-            if (!this.isPlaying || index >= chunks.length) {
+            if (epoch !== this._speakEpoch || !this.isPlaying || index >= chunks.length) {
                 this._clearKeepAlive();
                 this.activeUtterances = [];
-                this._setSpeakingState(false, false);
-                callbacks.onEnd?.();
+                if (epoch === this._speakEpoch) {
+                    this._setSpeakingState(false, false);
+                    callbacks.onEnd?.();
+                }
                 return;
             }
 
@@ -353,20 +463,21 @@ class NaturalTtsEngine {
                 utterance.lang = hasMl && !requiresPhoneticManglish ? 'ml-IN' : 'en-IN';
             }
 
-            // Warm, human conversational pitch and comfortable human pace
-            utterance.pitch = this.settings.pitch || 1.0;
-            utterance.rate = this.settings.rate || 0.98;
+            // Honor per-call rate/pitch overrides, else fall back to warm conversational defaults
+            utterance.pitch = callbacks.pitch ?? this.settings.pitch ?? 1.0;
+            utterance.rate = callbacks.rate ?? this.settings.rate ?? 0.98;
+            utterance.volume = Math.max(0, Math.min(1, this._volume));
 
             this.activeUtterances = [utterance];
 
             utterance.onend = () => {
-                if (!this.isPlaying) return;
-                // Human natural breath pause between sentences (120ms)
+                if (epoch !== this._speakEpoch || !this.isPlaying) return;
+                // Human natural breath pause between sentences (110ms)
                 setTimeout(() => {
-                    if (this.isPlaying) {
+                    if (epoch === this._speakEpoch && this.isPlaying) {
                         playChunk(index + 1);
                     }
-                }, 120);
+                }, 110);
             };
 
             utterance.onerror = (e) => {
@@ -375,8 +486,10 @@ class NaturalTtsEngine {
                     playChunk(index + 1);
                 } else {
                     this._clearKeepAlive();
-                    this._setSpeakingState(false, false);
-                    callbacks.onEnd?.();
+                    if (epoch === this._speakEpoch) {
+                        this._setSpeakingState(false, false);
+                        callbacks.onEnd?.();
+                    }
                 }
             };
 
@@ -401,6 +514,7 @@ class NaturalTtsEngine {
     }
 
     stop() {
+        this._speakEpoch++;
         this.currentText = '';
         this._clearKeepAlive();
 
@@ -408,12 +522,27 @@ class NaturalTtsEngine {
             try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
         }
 
-        if (this.activeSource) {
+        const oldSource = this.activeSource;
+        const oldBus = this.activeBus;
+        this.activeSource = null;
+        this.activeBus = null;
+
+        if (oldSource && oldBus && this.audioCtx && this.audioCtx.state !== 'closed') {
+            const now = this.audioCtx.currentTime;
             try {
-                this.activeSource.stop();
-                this.activeSource.disconnect();
+                oldBus.gain.cancelScheduledValues(now);
+                oldBus.gain.setValueAtTime(oldBus.gain.value, now);
+                oldBus.gain.linearRampToValueAtTime(0.0, now + 0.015);
             } catch { /* ignore */ }
-            this.activeSource = null;
+            setTimeout(() => {
+                try { oldSource.stop(); oldSource.disconnect(); } catch { /* ignore */ }
+                try { oldBus.disconnect(); } catch { /* ignore */ }
+            }, 25);
+        } else if (oldSource) {
+            try {
+                oldSource.stop();
+                oldSource.disconnect();
+            } catch { /* ignore */ }
         }
 
         this.activeUtterances = [];

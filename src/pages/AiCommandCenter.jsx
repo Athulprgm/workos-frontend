@@ -256,6 +256,11 @@ export default function AiCommandCenter() {
     const [availableMics, setAvailableMics] = useState([]);
     const [selectedMicId, setSelectedMicId] = useState('');
     const [selectedMicLabel, setSelectedMicLabel] = useState('');
+    const [availableSpeakers, setAvailableSpeakers] = useState([]);
+    const [selectedSpeakerId, setSelectedSpeakerId] = useState('');
+    const [selectedSpeakerLabel, setSelectedSpeakerLabel] = useState('');
+    const [canSelectSpeaker, setCanSelectSpeaker] = useState(false);
+    const [speakerVolume, setSpeakerVolume] = useState(1.15);
     const [micWarning, setMicWarning] = useState(null);
 
     // ── Mode: Live API or Humanoid REST ───────────────────────────────────────
@@ -484,6 +489,11 @@ export default function AiCommandCenter() {
                 setAvailableMics(s.availableMics || []);
                 setSelectedMicId(s.selectedMicId || '');
                 setSelectedMicLabel(s.selectedMicLabel || '');
+                setAvailableSpeakers(s.availableSpeakers || []);
+                setSelectedSpeakerId(s.selectedSpeakerId || '');
+                setSelectedSpeakerLabel(s.selectedSpeakerLabel || '');
+                setCanSelectSpeaker(Boolean(s.canSelectSpeaker));
+                if (typeof s.speakerVolume === 'number') setSpeakerVolume(s.speakerVolume);
                 setMicWarning(s.micWarning || null);
                 if (s.state === LIVE_STATE.SPEAKING || s.state === LIVE_STATE.LISTENING) {
                     setAudioLevel(Math.max(0.05, s.audioLevel));
@@ -499,8 +509,8 @@ export default function AiCommandCenter() {
         geminiNativeEngine.onInputTranscript = (text, isFinal) => {
             if (modeRef.current !== 'live') return;
 
-            // Command 2: Stop / Dismiss
-            if (isStopCommand(text)) {
+            // Command 2: Stop / Dismiss (check finalized transcripts only to avoid mid-sentence hang-ups)
+            if (isFinal && isStopCommand(text)) {
                 console.log('[DashboardAI] Stop command recognized in stream:', text);
                 geminiNativeEngine.interrupt();
                 geminiNativeEngine.mute();
@@ -511,8 +521,8 @@ export default function AiCommandCenter() {
                 return;
             }
 
-            // Command 1: Wake / Resume
-            if (isWakeCommand(text)) {
+            // Command 1: Wake / Resume (only standalone wake greeting, never wipe full sentences)
+            if (isFinal && isWakeCommand(text)) {
                 console.log('[DashboardAI] Wake command recognized in stream:', text);
                 geminiNativeEngine.unmute();
                 setIsMuted(false);
@@ -672,9 +682,9 @@ export default function AiCommandCenter() {
             addChatMessage('assistant', replyText, res.action_performed);
 
             setEngineState(LIVE_STATE.SPEAKING);
-            const toSpeak = (res.reply && res.reply.length > (res.speak || '').length)
-                ? res.reply
-                : (res.speak || replyText);
+            const toSpeak = (res.speak && res.speak.trim().length >= 8)
+                ? res.speak
+                : replyText;
 
             ttsEngine.speak(toSpeak, {
                 audio: res.audio,
@@ -863,6 +873,8 @@ export default function AiCommandCenter() {
     };
 
     const replayMessage = (text) => {
+        geminiNativeEngine.unlockAudio();
+        geminiNativeEngine.interrupt();
         ttsEngine.stop();
         ttsEngine.speak(text);
     };
@@ -1100,6 +1112,21 @@ export default function AiCommandCenter() {
                             <span className="text-[15px] font-medium tracking-[-0.01em] text-white/80 truncate">
                                 {stageStatusLabel}
                             </span>
+                            {(isStageListening || isStageSpeaking) && (
+                                <span className="inline-flex items-center gap-[3px] h-3.5 ml-0.5" aria-hidden="true">
+                                    {[0.5, 0.9, 1.0, 0.7, 0.45].map((mult, idx) => (
+                                        <span
+                                            key={idx}
+                                            className={`w-[2.5px] rounded-full transition-all duration-75 ${
+                                                isStageSpeaking ? 'bg-[#d8f95a]' : 'bg-[#a3e635]'
+                                            }`}
+                                            style={{
+                                                height: `${Math.max(4, Math.min(14, 4 + audioLevel * 14 * mult))}px`,
+                                            }}
+                                        />
+                                    ))}
+                                </span>
+                            )}
                         </div>
 
                         <button
@@ -1228,6 +1255,56 @@ export default function AiCommandCenter() {
                             ) : (
                                 <span className="truncate max-w-[230px]">{micDisplayName}</span>
                             )}
+
+                            {canSelectSpeaker && availableSpeakers.length > 0 && (
+                                <>
+                                    <span aria-hidden="true">·</span>
+                                    <label className="relative inline-flex items-center gap-1 cursor-pointer hover:text-white/85 transition-colors max-w-[200px]" title="Switch Speaker Output">
+                                        <Volume2 className="w-3.5 h-3.5 text-[#a3e635]/80 shrink-0" />
+                                        <span className="truncate">{selectedSpeakerLabel || 'Speaker'}</span>
+                                        <select
+                                            value={selectedSpeakerId || ''}
+                                            onChange={(e) => {
+                                                const id = e.target.value;
+                                                setSelectedSpeakerId(id);
+                                                geminiNativeEngine.setSpeakerDevice(id);
+                                                ttsEngine.setOutputDevice(id);
+                                            }}
+                                            aria-label="Select Speaker Output"
+                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[16px]"
+                                        >
+                                            <option value="" className="bg-[#0b101b] text-white">
+                                                Default Speaker
+                                            </option>
+                                            {availableSpeakers.map((sp) => (
+                                                <option key={sp.deviceId} value={sp.deviceId} className="bg-[#0b101b] text-white">
+                                                    {sp.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                </>
+                            )}
+
+                            <span aria-hidden="true">·</span>
+                            <label className="inline-flex items-center gap-1.5 text-xs text-white/50" title="Call Speaker Volume">
+                                <span className="font-mono tabular-nums">{Math.round(speakerVolume * 100)}%</span>
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="1.5"
+                                    step="0.05"
+                                    value={speakerVolume}
+                                    aria-label="Call speaker volume"
+                                    onChange={(e) => {
+                                        const val = parseFloat(e.target.value);
+                                        setSpeakerVolume(val);
+                                        geminiNativeEngine.setSpeakerVolume(val);
+                                        ttsEngine.setVolume(val);
+                                    }}
+                                    className="w-16 accent-[#d8f95a] cursor-pointer"
+                                />
+                            </label>
                         </div>
 
                         {/* Quiet Mic Warning or Audio Suspended */}

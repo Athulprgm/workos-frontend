@@ -36,7 +36,9 @@ export const WAKE_STATUS = {
  */
 export function isStopCommand(text) {
     if (!text || typeof text !== 'string') return false;
-    const clean = text.toLowerCase().trim().replace(/[-_]/g, ' ').replace(/[.,!?]/g, '');
+    const rawTrimmed = text.trim();
+    const clean = rawTrimmed.toLowerCase().replace(/[-_]/g, ' ').replace(/[.,!?'"।]/g, '').replace(/\s+/g, ' ').trim();
+    if (!clean) return false;
 
     const stopPhrases = [
         'juju stop',
@@ -46,6 +48,7 @@ export function isStopCommand(text) {
         'stop',
         'stop listening',
         'stop speaking',
+        'stop talking',
         'stop and close',
         'juju stop and close',
         'stop it and close',
@@ -57,6 +60,8 @@ export function isStopCommand(text) {
         'close',
         'shut down',
         'shut up',
+        'hang up',
+        'end call',
         'cancel',
         'exit',
         'quit',
@@ -68,41 +73,57 @@ export function isStopCommand(text) {
         'close ai',
         'bye juju',
         'goodbye juju',
+        'ok bye juju',
+        'okay bye juju',
         'bye',
         'goodbye',
     ];
 
     if (stopPhrases.includes(clean)) return true;
 
-    if (/\b(?:juju\s+stop|stop\s+juju|stop\s+it|stop\s+and\s+close|close\s+juju|juju\s+close|close\s+(?:the\s+)?chat|close\s+(?:the\s+)?ai|stop\s+(?:the\s+)?ai|shut\s*down|bye\s+juju)\b/i.test(clean)) {
-        return true;
+    // Only match multi-word explicit dismiss phrases when the utterance is short (command-length),
+    // preventing mid-sentence phrases like "help me stop it from crashing" from hanging up calls.
+    if (clean.split(' ').length <= 5) {
+        if (/^(?:ok(?:ay)?\s+|please\s+)?(?:juju\s+stop|stop\s+juju|stop\s+(?:listening|speaking|talking)|stop\s+and\s+close|close\s+juju|juju\s+close|close\s+(?:the\s+)?(?:chat|ai|call)|stop\s+(?:the\s+)?(?:ai|call)|end\s+(?:the\s+)?call|hang\s+up|shut\s*down|bye\s+juju|goodbye\s+juju)(?:\s+please|\s+now)?$/i.test(clean)) {
+            return true;
+        }
     }
 
-    const malayalamStop = [
+    // Malayalam stop phrases must match as standalone commands, NOT substrings
+    // (e.g. 'മതി' must NOT match 'സമ്മതിച്ചു', 'അനുമതി', or 'മതിയാകും').
+    const mlClean = rawTrimmed.replace(/[.,!?'"।]/g, '').replace(/\s+/g, ' ').trim();
+    const malayalamStop = new Set([
         'നിർത്തൂ',
         'നിർത്തു',
         'നിർത്തടാ',
+        'നിർത്തൂ ജൂജു',
+        'ജൂജു നിർത്തൂ',
         'മതി',
+        'മതി നിർത്തൂ',
         'സ്റ്റോപ്പ്',
         'ക്ലോസ്',
         'ക്ലോസ് ചെയ്യൂ',
         'ക്ലോസ് ചെയ്യ്',
+        'കോൾ കട്ട് ചെയ്യൂ',
         'ബൈ',
-    ];
-    for (const m of malayalamStop) {
-        if (text.includes(m)) return true;
-    }
+        'ബൈ ജൂജു',
+    ]);
+    if (malayalamStop.has(mlClean)) return true;
 
     return false;
 }
 
 /**
- * High-tolerance detection for wake voice commands:
+ * High-tolerance detection for standalone wake voice commands:
  * "Hey Juju", "Hi Juju", "Wake up", "Start the AI", etc.
+ * Only matches pure wake greetings so full questions like "Hey Juju what are my tasks?"
+ * are NEVER swallowed or cleared.
  */
 export function isWakeCommand(text) {
     if (!text || typeof text !== 'string') return false;
-    const clean = text.toLowerCase().trim().replace(/[-_]/g, ' ').replace(/[.,!?]/g, '');
+    const rawTrimmed = text.trim();
+    const clean = rawTrimmed.toLowerCase().replace(/[-_]/g, ' ').replace(/[.,!?'"।]/g, '').replace(/\s+/g, ' ').trim();
+    if (!clean) return false;
 
     const wakePhrases = [
         'hey juju',
@@ -110,6 +131,13 @@ export function isWakeCommand(text) {
         'hello juju',
         'ok juju',
         'okay juju',
+        'he juju',
+        'hay juju',
+        'hey jojo',
+        'hey jeju',
+        'hey joojoo',
+        'hey joo joo',
+        'hey ju ju',
         'juju',
         'wake up',
         'wakeup',
@@ -130,11 +158,8 @@ export function isWakeCommand(text) {
 
     if (wakePhrases.includes(clean)) return true;
 
-    if (/\b(?:hey\s+juju|hi\s+juju|hello\s+juju|ok\s+juju|okay\s+juju|he\s+juju|hay\s+juju|hey\s+jojo|hey\s+jeju|hey\s+joojoo|hey\s+joo\s+joo|hey\s+ju\s+ju|hey\s+chuchu|hey\s+you\s+you|hi\s+jojo|ok\s+jojo|hey\s+zoozoo|hey\s+gigi|a\s+juju|wake\s*up|start\s+(?:the\s+)?ai|start\s*ai|juju\s+start|open\s+(?:the\s+)?ai)\b/i.test(clean)) {
-        return true;
-    }
-
-    const malayalamWake = [
+    const mlClean = rawTrimmed.replace(/[.,!?'"।]/g, '').replace(/\s+/g, ' ').trim();
+    const malayalamWake = new Set([
         'ഹേ ജൂജു',
         'ഹേ ജുജു',
         'ജൂജു',
@@ -142,11 +167,10 @@ export function isWakeCommand(text) {
         'വേക്കപ്പ്',
         'വേക് അപ്പ്',
         'ഉണരൂ',
+        'ഉണരൂ ജൂജു',
         'എടാ മോനേ',
-    ];
-    for (const m of malayalamWake) {
-        if (text.includes(m)) return true;
-    }
+    ]);
+    if (malayalamWake.has(mlClean)) return true;
 
     return false;
 }

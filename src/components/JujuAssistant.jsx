@@ -63,6 +63,12 @@ export default function JujuAssistant() {
     const [availableMics, setAvailableMics] = useState([]);
     const [selectedMicId, setSelectedMicId] = useState('');
     const [selectedMicLabel, setSelectedMicLabel] = useState('');
+    const [availableSpeakers, setAvailableSpeakers] = useState([]);
+    const [selectedSpeakerId, setSelectedSpeakerId] = useState('');
+    const [selectedSpeakerLabel, setSelectedSpeakerLabel] = useState('');
+    const [canSelectSpeaker, setCanSelectSpeaker] = useState(false);
+    const [speakerVolume, setSpeakerVolume] = useState(1.15);
+    const [selectedVoice, setSelectedVoice] = useState(() => geminiNativeEngine.voice || 'Aoede');
     const [micWarning, setMicWarning] = useState(null);
 
     // Current voice and response tracking
@@ -133,6 +139,11 @@ export default function JujuAssistant() {
     const isConnectedRef = useRef(isConnected);
     const liveEngineStateRef = useRef(liveEngineState);
     const wakeWordListeningRef = useRef(wakeWordListening);
+    const isMutedRef = useRef(isMuted);
+
+    useEffect(() => {
+        isMutedRef.current = isMuted;
+    }, [isMuted]);
 
     useEffect(() => {
         assistantStateRef.current = assistantState;
@@ -201,6 +212,12 @@ export default function JujuAssistant() {
                 setAvailableMics(s.availableMics || []);
                 setSelectedMicId(s.selectedMicId || '');
                 setSelectedMicLabel(s.selectedMicLabel || '');
+                setAvailableSpeakers(s.availableSpeakers || []);
+                setSelectedSpeakerId(s.selectedSpeakerId || '');
+                setSelectedSpeakerLabel(s.selectedSpeakerLabel || '');
+                setCanSelectSpeaker(Boolean(s.canSelectSpeaker));
+                if (typeof s.speakerVolume === 'number') setSpeakerVolume(s.speakerVolume);
+                if (s.voice) setSelectedVoice(s.voice);
                 setMicWarning(s.micWarning || null);
                 if (s.state === LIVE_STATE.SPEAKING || s.state === LIVE_STATE.LISTENING) {
                     setLiveAudioLevel(Math.max(0.06, s.audioLevel));
@@ -213,8 +230,8 @@ export default function JujuAssistant() {
         geminiNativeEngine.onInputTranscript = (text, isFinal) => {
             if (modeRef.current !== 'live') return;
 
-            // Voice Command 2: Stop / Dismiss
-            if (isStopCommand(text)) {
+            // Voice Command 2: Stop / Dismiss (only check finalized transcripts to avoid mid-sentence hang-ups)
+            if (isFinal && isStopCommand(text)) {
                 console.log('[JujuAssistant] Live stop command detected in transcript:', text);
                 handleEndSessionRef.current?.();
                 return;
@@ -222,7 +239,7 @@ export default function JujuAssistant() {
 
             setInput(text);
             if (isFinal && text.trim()) {
-                // If it was just wake word spoken while open, acknowledge without adding to chat
+                // If it was just a standalone wake word spoken while open, acknowledge without adding to chat
                 if (isWakeCommand(text)) {
                     playWakeChime();
                     return;
@@ -277,12 +294,13 @@ export default function JujuAssistant() {
         };
     }, [currentWorkspace, reloadWorkspaces]);
 
-    // Connect Live Stream when open in live mode, release mic & socket cleanly when closed
+    // Connect Live Stream when open in live mode, release mic & socket cleanly when closed.
+    // Intentionally omit isMuted from deps so muting/unmuting never triggers reconnect churn.
     useEffect(() => {
         if (isOpen && mode === 'live') {
             // Pause browser SpeechRecognition wake listener so it never contends with getUserMedia
             wakeWordEngine.pause();
-            if (!isMuted) {
+            if (!isMutedRef.current) {
                 geminiNativeEngine.unmute();
             } else {
                 geminiNativeEngine.mute();
@@ -297,7 +315,7 @@ export default function JujuAssistant() {
                 wakeWordEngine.resume();
             }
         }
-    }, [isOpen, mode, isMuted]);
+    }, [isOpen, mode]);
 
     // Subscribe to TTS Engine for REST fallback
     useEffect(() => {
@@ -672,9 +690,9 @@ export default function JujuAssistant() {
             }
 
             setTimeout(() => {
-                const textToSpeak = (res.reply && res.reply.length > (res.speak || '').length)
-                    ? res.reply
-                    : (res.speak || res.reply);
+                const textToSpeak = (res.speak && res.speak.trim().length >= 8)
+                    ? res.speak
+                    : res.reply;
                 if (textToSpeak) {
                     speakText(textToSpeak, () => {
                         if (action === 'wake_word_detected') {
@@ -1020,8 +1038,16 @@ export default function JujuAssistant() {
                 availableMics={availableMics}
                 selectedMicId={selectedMicId}
                 selectedMicLabel={selectedMicLabel}
+                availableSpeakers={availableSpeakers}
+                selectedSpeakerId={selectedSpeakerId}
+                selectedSpeakerLabel={selectedSpeakerLabel}
+                canSelectSpeaker={canSelectSpeaker}
                 micWarning={micWarning}
                 onSelectMic={(id) => geminiNativeEngine.setMicDevice(id)}
+                onSelectSpeaker={(id) => {
+                    geminiNativeEngine.setSpeakerDevice(id);
+                    ttsEngine.setOutputDevice(id);
+                }}
                 mode={mode}
                 onToggleMode={handleToggleMode}
             />
@@ -1136,8 +1162,13 @@ export default function JujuAssistant() {
                                 <div>
                                     <label className="block text-[11px] text-white/60 mb-1.5">Voice Personality</label>
                                     <select
-                                        value={geminiNativeEngine.voice || 'Aoede'}
-                                        onChange={(e) => geminiNativeEngine.setVoice(e.target.value)}
+                                        value={selectedVoice}
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            setSelectedVoice(v);
+                                            geminiNativeEngine.setVoice(v);
+                                            ttsEngine.setVoice(v);
+                                        }}
                                         className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/60"
                                     >
                                         <option value="Aoede" className="bg-[#111317]">Aoede (Warm &amp; Conversational)</option>
@@ -1147,6 +1178,55 @@ export default function JujuAssistant() {
                                         <option value="Fenrir" className="bg-[#111317]">Fenrir (Authoritative &amp; Crisp)</option>
                                     </select>
                                 </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="text-[11px] text-white/60">Call Speaker Volume</label>
+                                        <span className="text-[11px] font-mono font-bold text-[#d8f95a]">{Math.round(speakerVolume * 100)}%</span>
+                                    </div>
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max="1.5"
+                                        step="0.05"
+                                        value={speakerVolume}
+                                        onChange={(e) => {
+                                            const val = parseFloat(e.target.value);
+                                            setSpeakerVolume(val);
+                                            geminiNativeEngine.setSpeakerVolume(val);
+                                            ttsEngine.setVolume(val);
+                                        }}
+                                        className="w-full accent-[#d8f95a] cursor-pointer"
+                                    />
+                                    <p className="text-[10px] text-white/40 mt-1">
+                                        Up to 150% clean boosted gain with brickwall peak limiter.
+                                    </p>
+                                </div>
+
+                                {canSelectSpeaker && availableSpeakers.length > 0 && (
+                                    <div>
+                                        <label className="block text-[11px] text-white/60 mb-1.5">Speaker Output Device</label>
+                                        <select
+                                            value={selectedSpeakerId}
+                                            onChange={(e) => {
+                                                const id = e.target.value;
+                                                setSelectedSpeakerId(id);
+                                                geminiNativeEngine.setSpeakerDevice(id);
+                                                ttsEngine.setOutputDevice(id);
+                                            }}
+                                            className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-[16px] sm:text-xs focus:outline-none focus:border-[#d8f95a]/60"
+                                        >
+                                            <option value="" className="bg-[#111317]">
+                                                Default Speaker{selectedSpeakerLabel ? ` (${selectedSpeakerLabel})` : ''}
+                                            </option>
+                                            {availableSpeakers.map((sp) => (
+                                                <option key={sp.deviceId} value={sp.deviceId} className="bg-[#111317]">
+                                                    {sp.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
                             </div>
                         )}
 

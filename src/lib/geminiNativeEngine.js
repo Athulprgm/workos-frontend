@@ -23,14 +23,17 @@ const LIVE_MODEL  = 'gemini-3.8-live';
 const MIC_SAMPLE_RATE    = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
 
-const SILENCE_DURATION_MS   = 600;
+const SILENCE_DURATION_MS   = 700;
+const INITIAL_JITTER_LEAD_S = 0.05; // 50ms cushion from silence for smooth Bluetooth/mobile playback
+const DEFAULT_SPEAKER_VOL   = 1.15; // Clear, loud call-speaker default (capped by brickwall limiter)
 
 const MIC_WORKLET_CODE = `
 class MicProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this._buffer = [];
-    this._chunkTargetSamples = Math.max(1024, Math.round(sampleRate * 0.08));
+    // ~40ms low-latency frames (640 samples @ 16kHz, 1920 samples @ 48kHz)
+    this._chunkTargetSamples = Math.max(640, Math.round(sampleRate * 0.04));
   }
 
   process(inputs) {
@@ -70,6 +73,24 @@ class MicProcessor extends AudioWorkletProcessor {
         pcm16 = new Int16Array(len);
         for (let i = 0; i < len; i++) {
           const s = Math.max(-1, Math.min(1, input[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+      } else if (sampleRate > 16000) {
+        // Anti-aliased boxcar downsampling prevents high-freq room hiss from aliasing into speech band
+        const ratio = sampleRate / 16000;
+        const newLen = Math.floor(len / ratio);
+        pcm16 = new Int16Array(newLen);
+        for (let i = 0; i < newLen; i++) {
+          const start = Math.floor(i * ratio);
+          const end = Math.min(len, Math.floor((i + 1) * ratio));
+          let acc = 0;
+          let count = 0;
+          for (let j = start; j < end; j++) {
+            acc += input[j];
+            count++;
+          }
+          const avg = count > 0 ? acc / count : input[start] || 0;
+          const s = Math.max(-1, Math.min(1, avg));
           pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
         }
       } else {
@@ -165,6 +186,26 @@ function downsampleTo16k(input, sourceRate) {
         return pcm16;
     }
 
+    if (sourceRate > 16000) {
+        const ratio = sourceRate / 16000;
+        const newLength = Math.floor(input.length / ratio);
+        const pcm16 = new Int16Array(newLength);
+        for (let i = 0; i < newLength; i++) {
+            const start = Math.floor(i * ratio);
+            const end = Math.min(input.length, Math.floor((i + 1) * ratio));
+            let acc = 0;
+            let count = 0;
+            for (let j = start; j < end; j++) {
+                acc += input[j];
+                count++;
+            }
+            const avg = count > 0 ? acc / count : input[start] || 0;
+            const s = Math.max(-1, Math.min(1, avg));
+            pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+        }
+        return pcm16;
+    }
+
     const ratio = sourceRate / 16000;
     const newLength = Math.round(input.length / ratio);
     const pcm16 = new Int16Array(newLength);
@@ -184,7 +225,7 @@ function downsampleTo16k(input, sourceRate) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Studio Human Acoustic Audio Player (Eliminates Robotic Metallic Sound)
+//  Studio Broadcast Call-Speaker Audio Player
 // ─────────────────────────────────────────────────────────────────────────────
 
 class HumanAudioPlayer {
@@ -194,224 +235,402 @@ class HumanAudioPlayer {
         this.activeSourceNodes = [];
         this.onLevelCallback = onLevel || null;
         this.leftoverBytes = null;
+        this._playbackEpoch = 0;
+        this._chunkChain = Promise.resolve();
+        this._turnActive = false;
+        this._outputDeviceId = '';
+        this._volume = DEFAULT_SPEAKER_VOL;
+        this._meterRaf = null;
+        this._meterBuffer = null;
 
-        // Studio-grade Human Acoustic Sweetening DSP Nodes
+        // Per-turn fade bus (enables zero-pop barge-in fade-out)
+        this.turnGainNode = null;
+        this._retiredGains = [];
+
+        // Broadcast Call-Speaker DSP Nodes
         this.highPassNode = null;
         this.chestWarmthNode = null;
+        this.deBoxNode = null;
         this.presenceNode = null;
         this.deEsserNode = null;
         this.compressorNode = null;
         this.gainNode = null;
         this.limiterNode = null;
+        this.analyserNode = null;
+    }
+
+    _createTurnBus() {
+        if (!this.audioCtx || !this.highPassNode) return null;
+        const bus = this.audioCtx.createGain();
+        bus.gain.setValueAtTime(1.0, this.audioCtx.currentTime);
+        bus.connect(this.highPassNode);
+        this.turnGainNode = bus;
+        return bus;
     }
 
     _initContext() {
         if (!this.audioCtx || this.audioCtx.state === 'closed') {
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            // Native hardware rate (typically 44.1k/48k) prevents WASAPI resampler distortion and Bluetooth profile drops
-            this.audioCtx = new AudioContextClass();
+            if (!AudioContextClass) return;
+            // Native hardware rate (typically 44.1k/48k) prevents WASAPI resampler distortion & BT drops
+            this.audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
             this.nextPlayTime = this.audioCtx.currentTime;
 
-            // 1. High-Pass Filter: Cuts sub-audible DC thump / rumble below 65Hz without stripping voice fundamental
+            // 1. High-Pass Filter (85Hz): Cuts small-speaker rumble & DC thump for clean, loud call clarity
             this.highPassNode = this.audioCtx.createBiquadFilter();
             this.highPassNode.type = 'highpass';
-            this.highPassNode.frequency.value = 65;
-            this.highPassNode.Q.value = 0.6;
+            this.highPassNode.frequency.value = 85;
+            this.highPassNode.Q.value = 0.7;
 
-            // 2. Chest Warmth Peaking Filter: Boosts the natural human vocal chest resonance at ~220Hz (+2.8dB)
-            // Eliminates tinny, thin robotic synthetic characteristics
+            // 2. Subtle Warmth (200Hz, +1.5dB): Natural vocal body without muddiness on laptop/phone speakers
             this.chestWarmthNode = this.audioCtx.createBiquadFilter();
             this.chestWarmthNode.type = 'peaking';
-            this.chestWarmthNode.frequency.value = 220;
-            this.chestWarmthNode.Q.value = 0.8;
-            this.chestWarmthNode.gain.value = 2.8;
+            this.chestWarmthNode.frequency.value = 200;
+            this.chestWarmthNode.Q.value = 0.9;
+            this.chestWarmthNode.gain.value = 1.5;
 
-            // 3. Human Diction & Formant Presence Filter: Brings out vocal presence at ~2800Hz (+1.8dB)
-            // Enhances clarity of Malayalam retroflex consonants and natural English diction
+            // 3. De-box Filter (420Hz, -1.0dB): Removes hollow boxy resonance
+            this.deBoxNode = this.audioCtx.createBiquadFilter();
+            this.deBoxNode.type = 'peaking';
+            this.deBoxNode.frequency.value = 420;
+            this.deBoxNode.Q.value = 1.2;
+            this.deBoxNode.gain.value = -1.0;
+
+            // 4. Vocal Intelligibility & Presence (2800Hz, +2.2dB): Crystal clear Malayalam & English diction
             this.presenceNode = this.audioCtx.createBiquadFilter();
             this.presenceNode.type = 'peaking';
             this.presenceNode.frequency.value = 2800;
             this.presenceNode.Q.value = 1.0;
-            this.presenceNode.gain.value = 1.8;
+            this.presenceNode.gain.value = 2.2;
 
-            // 4. High-Shelf Softener / De-Esser: Cuts harsh metallic sibilance above ~6800Hz (-3.2dB)
-            // Completely removes synthetic robot buzzing, aliasing noise, and sharp sibilant clicks
+            // 5. High-Shelf Softener / De-Esser (7200Hz, -2.0dB): Removes harsh metallic sibilance
             this.deEsserNode = this.audioCtx.createBiquadFilter();
             this.deEsserNode.type = 'highshelf';
-            this.deEsserNode.frequency.value = 6800;
-            this.deEsserNode.gain.value = -3.2;
+            this.deEsserNode.frequency.value = 7200;
+            this.deEsserNode.gain.value = -2.0;
 
-            // 5. Vocal Dynamics Compressor: Smooths conversational loudness gently
+            // 6. Gentle Vocal Leveler Compressor: Consistent conversational call loudness
             this.compressorNode = this.audioCtx.createDynamicsCompressor();
-            this.compressorNode.threshold.value = -12;
-            this.compressorNode.knee.value = 8;
+            this.compressorNode.threshold.value = -16;
+            this.compressorNode.knee.value = 12;
             this.compressorNode.ratio.value = 2.5;
-            this.compressorNode.attack.value = 0.015;
-            this.compressorNode.release.value = 0.12;
+            this.compressorNode.attack.value = 0.008;
+            this.compressorNode.release.value = 0.15;
 
-            // 6. Clean Vocal Output Gain
+            // 7. User-Adjustable Call Speaker Gain (0.0 – 1.5x, default 1.15x)
             this.gainNode = this.audioCtx.createGain();
-            this.gainNode.gain.value = 1.05;
+            this.gainNode.gain.value = this._volume;
 
-            // 7. Transparent Brickwall Peak Limiter (-0.5dB ceiling)
+            // 8. True-Peak Brickwall Limiter (-1.0dB ceiling): Prevents clipping at high volume
             this.limiterNode = this.audioCtx.createDynamicsCompressor();
-            this.limiterNode.threshold.value = -0.5;
+            this.limiterNode.threshold.value = -1.0;
             this.limiterNode.knee.value = 0;
             this.limiterNode.ratio.value = 20.0;
             this.limiterNode.attack.value = 0.001;
-            this.limiterNode.release.value = 0.04;
+            this.limiterNode.release.value = 0.05;
 
-            // Signal graph routing:
-            // source -> highPassNode -> chestWarmthNode -> presenceNode -> deEsserNode -> compressorNode -> gainNode -> limiterNode -> audioCtx.destination
+            // 9. Real-time Speaker Output Metering Analyser
+            this.analyserNode = this.audioCtx.createAnalyser();
+            this.analyserNode.fftSize = 256;
+            this._meterBuffer = new Float32Array(this.analyserNode.fftSize);
+
             this.highPassNode.connect(this.chestWarmthNode);
-            this.chestWarmthNode.connect(this.presenceNode);
+            this.chestWarmthNode.connect(this.deBoxNode);
+            this.deBoxNode.connect(this.presenceNode);
             this.presenceNode.connect(this.deEsserNode);
             this.deEsserNode.connect(this.compressorNode);
             this.compressorNode.connect(this.gainNode);
             this.gainNode.connect(this.limiterNode);
-            this.limiterNode.connect(this.audioCtx.destination);
+            this.limiterNode.connect(this.analyserNode);
+            this.analyserNode.connect(this.audioCtx.destination);
+
+            this._createTurnBus();
+
+            if (this._outputDeviceId && typeof this.audioCtx.setSinkId === 'function') {
+                this.audioCtx.setSinkId(this._outputDeviceId).catch(() => {});
+            }
+        } else if (!this.turnGainNode) {
+            this._createTurnBus();
         }
     }
 
-    async playPcmChunk(base64Pcm, sampleRate = OUTPUT_SAMPLE_RATE) {
+    async setOutputDevice(deviceId) {
+        this._outputDeviceId = deviceId || '';
+        if (this.audioCtx && typeof this.audioCtx.setSinkId === 'function') {
+            try {
+                await this.audioCtx.setSinkId(this._outputDeviceId || '');
+                return true;
+            } catch (err) {
+                console.warn('[HumanAudioPlayer] Failed to switch speaker output:', err);
+                return false;
+            }
+        }
+        return false;
+    }
+
+    setVolume(vol) {
+        const clamped = Math.max(0, Math.min(1.5, Number.isFinite(vol) ? vol : DEFAULT_SPEAKER_VOL));
+        this._volume = clamped;
+        if (this.gainNode && this.audioCtx) {
+            try {
+                this.gainNode.gain.setTargetAtTime(clamped, this.audioCtx.currentTime, 0.02);
+            } catch {
+                this.gainNode.gain.value = clamped;
+            }
+        }
+    }
+
+    getVolume() {
+        return this._volume;
+    }
+
+    isPlaying() {
+        return this.activeSourceNodes.length > 0 || (this._pendingQueued || 0) > 0;
+    }
+
+    _startMeter() {
+        if (this._meterRaf || !this.analyserNode || !this.onLevelCallback) return;
+        const tick = () => {
+            if (!this.analyserNode || this.activeSourceNodes.length === 0) {
+                this._meterRaf = null;
+                this.onLevelCallback?.(0);
+                return;
+            }
+            if (!this._meterBuffer || this._meterBuffer.length !== this.analyserNode.fftSize) {
+                this._meterBuffer = new Float32Array(this.analyserNode.fftSize);
+            }
+            this.analyserNode.getFloatTimeDomainData(this._meterBuffer);
+            let sum = 0;
+            for (let i = 0; i < this._meterBuffer.length; i++) {
+                const v = this._meterBuffer[i];
+                sum += v * v;
+            }
+            const rms = Math.sqrt(sum / this._meterBuffer.length);
+            const perceptual = rms > 0.002 ? Math.min(1.0, Math.pow(rms, 0.6) * 2.2) : 0;
+            this.onLevelCallback?.(perceptual);
+            this._meterRaf = requestAnimationFrame(tick);
+        };
+        this._meterRaf = requestAnimationFrame(tick);
+    }
+
+    _stopMeter() {
+        if (this._meterRaf) {
+            cancelAnimationFrame(this._meterRaf);
+            this._meterRaf = null;
+        }
+    }
+
+    _decodeBase64ToBytes(base64Pcm) {
+        const binary = atob(base64Pcm);
+        const incomingLen = binary.length;
+        if (incomingLen === 0) return null;
+        const bytes = new Uint8Array(incomingLen);
+        for (let i = 0; i < incomingLen; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes;
+    }
+
+    _pcmBytesToBuffer(incomingBytes, sampleRate) {
+        // Preserve 16-bit alignment across streaming chunks
+        let totalBytes;
+        if (this.leftoverBytes && this.leftoverBytes.length > 0) {
+            totalBytes = new Uint8Array(this.leftoverBytes.length + incomingBytes.length);
+            totalBytes.set(this.leftoverBytes, 0);
+            totalBytes.set(incomingBytes, this.leftoverBytes.length);
+            this.leftoverBytes = null;
+        } else {
+            totalBytes = incomingBytes;
+        }
+
+        const odd = totalBytes.length % 2;
+        const evenLen = totalBytes.length - odd;
+        if (odd > 0) {
+            this.leftoverBytes = totalBytes.slice(evenLen);
+        }
+        if (evenLen < 2) return null;
+
+        const numSamples = evenLen / 2;
+        const float32 = new Float32Array(numSamples);
+        const dataView = new DataView(totalBytes.buffer, totalBytes.byteOffset, evenLen);
+
+        for (let i = 0; i < numSamples; i++) {
+            float32[i] = dataView.getInt16(i * 2, true) / 32768.0;
+        }
+
+        const audioBuffer = this.audioCtx.createBuffer(1, numSamples, sampleRate);
+        audioBuffer.getChannelData(0).set(float32);
+        return audioBuffer;
+    }
+
+    playPcmChunk(base64Pcm, sampleRate = OUTPUT_SAMPLE_RATE) {
+        if (!base64Pcm) return;
         this._initContext();
         if (!this.audioCtx) return;
 
-        if (this.audioCtx.state === 'suspended') {
-            await Promise.race([
-                this.audioCtx.resume().catch(() => {}),
-                new Promise((resolve) => setTimeout(resolve, 150)),
-            ]);
+        const epoch = this._playbackEpoch;
+        const isWavHeader = base64Pcm.startsWith('UklGR'); // "RIFF" in base64
+
+        // Fast zero-async path when running and raw PCM (no reordering, zero event-loop jitter)
+        if (this.audioCtx.state === 'running' && !isWavHeader && this._queueEmpty()) {
+            try {
+                const bytes = this._decodeBase64ToBytes(base64Pcm);
+                if (!bytes) return;
+                const audioBuffer = this._pcmBytesToBuffer(bytes, sampleRate);
+                if (audioBuffer) this._scheduleAudioBuffer(audioBuffer, epoch);
+            } catch (err) {
+                console.error('[HumanAudioPlayer] Fast-path PCM error:', err);
+            }
+            return;
         }
 
-        try {
-            const binary = atob(base64Pcm);
-            const incomingLen = binary.length;
-            if (incomingLen === 0) return;
+        // Serialized async path for suspended/interrupted resume (iOS Safari) or WAV decoding
+        this._pendingQueued = (this._pendingQueued || 0) + 1;
+        this._chunkChain = this._chunkChain
+            .then(async () => {
+                if (epoch !== this._playbackEpoch || !this.audioCtx) return;
 
-            const incomingBytes = new Uint8Array(incomingLen);
-            for (let i = 0; i < incomingLen; i++) {
-                incomingBytes[i] = binary.charCodeAt(i);
-            }
+                if (this.audioCtx.state !== 'running') {
+                    await Promise.race([
+                        this.audioCtx.resume().catch(() => {}),
+                        new Promise((resolve) => setTimeout(resolve, 180)),
+                    ]);
+                }
+                if (epoch !== this._playbackEpoch || !this.audioCtx) return;
 
-            // RIFF WAV Header detection
-            if (incomingBytes.length > 44 && incomingBytes[0] === 0x52 && incomingBytes[1] === 0x49 && incomingBytes[2] === 0x46 && incomingBytes[3] === 0x46) {
-                this.leftoverBytes = null;
-                const audioBuffer = await this.audioCtx.decodeAudioData(incomingBytes.buffer.slice(0));
-                this._scheduleAudioBuffer(audioBuffer);
-                return;
-            }
+                const bytes = this._decodeBase64ToBytes(base64Pcm);
+                if (!bytes) return;
 
-            // Preserve 16-bit alignment across streaming chunks
-            let totalBytes;
-            if (this.leftoverBytes && this.leftoverBytes.length > 0) {
-                totalBytes = new Uint8Array(this.leftoverBytes.length + incomingBytes.length);
-                totalBytes.set(this.leftoverBytes, 0);
-                totalBytes.set(incomingBytes, this.leftoverBytes.length);
-                this.leftoverBytes = null;
-            } else {
-                totalBytes = incomingBytes;
-            }
+                // RIFF WAV header detection
+                if (bytes.length > 44 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) {
+                    this.leftoverBytes = null;
+                    const audioBuffer = await this.audioCtx.decodeAudioData(bytes.buffer.slice(0));
+                    if (epoch === this._playbackEpoch) {
+                        this._scheduleAudioBuffer(audioBuffer, epoch);
+                    }
+                    return;
+                }
 
-            const odd = totalBytes.length % 2;
-            const evenLen = totalBytes.length - odd;
-            if (odd > 0) {
-                this.leftoverBytes = totalBytes.slice(evenLen);
-            }
-            if (evenLen < 2) return;
-
-            // Convert int16 linear PCM to float32 using DataView for safe endianness & alignment
-            const numSamples = evenLen / 2;
-            const float32 = new Float32Array(numSamples);
-            const dataView = new DataView(totalBytes.buffer, totalBytes.byteOffset, evenLen);
-
-            for (let i = 0; i < numSamples; i++) {
-                float32[i] = dataView.getInt16(i * 2, true) / 32768.0;
-            }
-
-            const audioBuffer = this.audioCtx.createBuffer(1, numSamples, sampleRate);
-            audioBuffer.getChannelData(0).set(float32);
-            this._scheduleAudioBuffer(audioBuffer);
-        } catch (err) {
-            console.error('[HumanAudioPlayer] Error processing audio chunk:', err);
-        }
+                const audioBuffer = this._pcmBytesToBuffer(bytes, sampleRate);
+                if (audioBuffer && epoch === this._playbackEpoch) {
+                    this._scheduleAudioBuffer(audioBuffer, epoch);
+                }
+            })
+            .catch((err) => {
+                console.error('[HumanAudioPlayer] Error processing audio chunk:', err);
+            })
+            .finally(() => {
+                this._pendingQueued = Math.max(0, (this._pendingQueued || 0) - 1);
+            });
     }
 
-    _scheduleAudioBuffer(audioBuffer) {
-        if (!this.audioCtx) return;
+    _queueEmpty() {
+        return !this._pendingQueued || this._pendingQueued === 0;
+    }
 
-        const channelData = audioBuffer.getChannelData(0);
+    _scheduleAudioBuffer(audioBuffer, epoch) {
+        if (!this.audioCtx || epoch !== this._playbackEpoch) return;
+        if (!this.turnGainNode) this._createTurnBus();
 
-        // Smooth edge transitions (micro-ramp 16 samples) to eliminate inter-chunk boundary clicks
-        const rampLen = Math.min(16, Math.floor(channelData.length / 4));
-        for (let i = 0; i < rampLen; i++) {
-            const factor = i / rampLen;
-            channelData[i] *= factor;
-            channelData[channelData.length - 1 - i] *= factor;
-        }
+        const currentTime = this.audioCtx.currentTime;
+        const startingFromSilence = this.nextPlayTime <= currentTime;
 
-        let sum = 0;
-        const step = Math.max(1, Math.floor(channelData.length / 512));
-        for (let i = 0; i < channelData.length; i += step) {
-            sum += channelData[i] * channelData[i];
-        }
-        const rms = Math.sqrt(sum / (channelData.length / step));
-        if (this.onLevelCallback) {
-            this.onLevelCallback(Math.min(1.0, rms * 5.0));
+        // Only apply a tiny 2ms fade-in when starting from silence (prevents initial pop
+        // WITHOUT modulating contiguous PCM streaming chunks!)
+        if (startingFromSilence) {
+            const channelData = audioBuffer.getChannelData(0);
+            const fadeSamples = Math.min(48, Math.floor(channelData.length / 4));
+            for (let i = 0; i < fadeSamples; i++) {
+                channelData[i] *= i / fadeSamples;
+            }
         }
 
         const source = this.audioCtx.createBufferSource();
         source.buffer = audioBuffer;
-        source.connect(this.highPassNode || this.audioCtx.destination);
+        source.connect(this.turnGainNode || this.highPassNode || this.audioCtx.destination);
 
-        const currentTime = this.audioCtx.currentTime;
-        // Continuous, gapless jitter scheduling without mechanical pauses
-        let startTime;
-        if (this.nextPlayTime <= currentTime) {
-            startTime = currentTime + 0.025; // 25ms lead cushion when starting from silence
-        } else {
-            startTime = this.nextPlayTime; // Seamless playback
-        }
+        // Adaptive jitter lead when starting from silence; seamless sample-accurate chaining after
+        const startTime = startingFromSilence
+            ? currentTime + INITIAL_JITTER_LEAD_S
+            : this.nextPlayTime;
 
         source.start(startTime);
         this.nextPlayTime = startTime + audioBuffer.duration;
+        this._turnActive = true;
 
         this.activeSourceNodes.push(source);
+        this._startMeter();
+
         const cleanupSource = () => {
             const idx = this.activeSourceNodes.indexOf(source);
             if (idx > -1) {
                 this.activeSourceNodes.splice(idx, 1);
             }
-            if (this.activeSourceNodes.length === 0 && this.onLevelCallback) {
-                this.onLevelCallback(0);
+            if (this.activeSourceNodes.length === 0) {
+                this._turnActive = false;
+                this._stopMeter();
+                this.onLevelCallback?.(0);
             }
         };
 
         source.onended = cleanupSource;
 
-        // If AudioContext stays suspended (autoplay policy without user gesture),
-        // source.onended will never fire; ensure activeSourceNodes cannot hang forever.
+        // If AudioContext stays suspended/interrupted (autoplay policy without user gesture),
+        // source.onended won't fire; prevent activeSourceNodes from sticking forever.
         if (this.audioCtx.state !== 'running') {
-            const fallbackMs = Math.max(250, Math.round(audioBuffer.duration * 1000) + 150);
+            const fallbackMs = Math.max(250, Math.round(audioBuffer.duration * 1000) + 180);
             setTimeout(cleanupSource, fallbackMs);
         }
     }
 
     interrupt() {
+        this._playbackEpoch++;
         this.leftoverBytes = null;
-        this.nextPlayTime = 0;
-        for (const source of this.activeSourceNodes) {
-            try {
-                source.stop();
-                source.disconnect();
-            } catch {
-                // ignore
-            }
-        }
+        this._turnActive = false;
+        this._stopMeter();
+
+        const oldSources = this.activeSourceNodes.slice();
         this.activeSourceNodes = [];
-        if (this.audioCtx) {
-            this.nextPlayTime = this.audioCtx.currentTime;
+        const oldBus = this.turnGainNode;
+        this.turnGainNode = null;
+
+        if (this.audioCtx && this.audioCtx.state !== 'closed') {
+            const now = this.audioCtx.currentTime;
+            this.nextPlayTime = now;
+
+            // Smooth 15ms fade-out on old turn bus eliminates barge-in speaker pops/clicks
+            if (oldBus && oldSources.length > 0) {
+                try {
+                    oldBus.gain.cancelScheduledValues(now);
+                    oldBus.gain.setValueAtTime(oldBus.gain.value, now);
+                    oldBus.gain.linearRampToValueAtTime(0.0, now + 0.015);
+                } catch { /* ignore */ }
+
+                this._retiredGains.push(oldBus);
+                setTimeout(() => {
+                    for (const src of oldSources) {
+                        try { src.stop(); src.disconnect(); } catch { /* ignore */ }
+                    }
+                    try { oldBus.disconnect(); } catch { /* ignore */ }
+                    const idx = this._retiredGains.indexOf(oldBus);
+                    if (idx > -1) this._retiredGains.splice(idx, 1);
+                }, 25);
+            } else {
+                for (const src of oldSources) {
+                    try { src.stop(); src.disconnect(); } catch { /* ignore */ }
+                }
+                if (oldBus) {
+                    try { oldBus.disconnect(); } catch { /* ignore */ }
+                }
+            }
+
+            if (this.highPassNode) {
+                this._createTurnBus();
+            }
+        } else {
+            this.nextPlayTime = 0;
         }
+
         if (this.onLevelCallback) {
             this.onLevelCallback(0);
         }
@@ -423,13 +642,17 @@ class HumanAudioPlayer {
         if (this.audioCtx) {
             this.audioCtx.close().catch(() => {});
             this.audioCtx = null;
+            this.turnGainNode = null;
+            this._retiredGains = [];
             this.highPassNode = null;
             this.chestWarmthNode = null;
+            this.deBoxNode = null;
             this.presenceNode = null;
             this.deEsserNode = null;
             this.compressorNode = null;
             this.gainNode = null;
             this.limiterNode = null;
+            this.analyserNode = null;
         }
     }
 }
@@ -447,9 +670,12 @@ class GeminiNativeEngine {
         this._client = null;
         this._sessionId = 0;
         this._reconnectAttempts = 0;
-        this._maxReconnectAttempts = 5;
+        this._maxReconnectAttempts = 6;
         this._reconnectTimer = null;
         this._intentionalDisconnect = false;
+        this._resumptionHandle = null;
+        this._turnGen = 0;
+        this._lastPlayerLevel = 0;
 
         // Microphone
         this._micAudioCtx = null;
@@ -470,11 +696,24 @@ class GeminiNativeEngine {
         this._isMuted = false;
         this.availableMics = [];
         this.selectedMicId = '';
+        this.availableSpeakers = [];
+        this.selectedSpeakerId = '';
+        this.selectedSpeakerLabel = '';
+        this.canSelectSpeaker = typeof AudioContext !== 'undefined' && typeof AudioContext.prototype.setSinkId === 'function';
+        this.speakerVolume = DEFAULT_SPEAKER_VOL;
         try {
             const savedMic = localStorage.getItem('juju_mic_device_id');
             if (savedMic) {
                 this.selectedMicId = savedMic;
                 this._userSelectedMic = true;
+            }
+            const savedSpeaker = localStorage.getItem('juju_speaker_device_id');
+            if (savedSpeaker) {
+                this.selectedSpeakerId = savedSpeaker;
+            }
+            const savedVol = parseFloat(localStorage.getItem('juju_speaker_volume'));
+            if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1.5) {
+                this.speakerVolume = savedVol;
             }
         } catch { /* ignore */ }
         this.selectedMicLabel = '';
@@ -483,15 +722,21 @@ class GeminiNativeEngine {
         if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
             navigator.mediaDevices.addEventListener?.('devicechange', () => {
                 this.refreshMicrophones();
+                this.refreshSpeakers();
             });
         }
 
-        // Studio Human Audio Player
+        // Broadcast Call-Speaker Audio Player
         this._player = new HumanAudioPlayer((lvl) => {
+            this._lastPlayerLevel = lvl;
             if (this.state === LIVE_STATE.SPEAKING) {
                 this._updateAudioLevel(lvl);
             }
         });
+        this._player.setVolume(this.speakerVolume);
+        if (this.selectedSpeakerId) {
+            this._player.setOutputDevice(this.selectedSpeakerId);
+        }
 
         // VAD / Transcript / Turn State
         this._silenceTimer = null;
@@ -514,6 +759,10 @@ class GeminiNativeEngine {
         this.onToolCall         = null;
 
         this.voice = 'Aoede';
+        try {
+            const savedVoice = localStorage.getItem('juju_voice_name');
+            if (savedVoice) this.voice = savedVoice;
+        } catch { /* ignore */ }
         this.audioLevel = 0;
         this.lastInputTranscript  = '';
         this.lastOutputTranscript = '';
@@ -537,13 +786,14 @@ class GeminiNativeEngine {
     }
 
     _syncSuspendedState() {
-        const micSuspended = Boolean(this._micAudioCtx && this._micAudioCtx.state === 'suspended');
-        const nextSuspended = micSuspended && !this._isMuted;
+        const micPaused = Boolean(this._micAudioCtx && this._micAudioCtx.state !== 'running' && this._micAudioCtx.state !== 'closed');
+        const playerPaused = Boolean(this._player.audioCtx && this._player.audioCtx.state !== 'running' && this._player.audioCtx.state !== 'closed');
+        const nextSuspended = (micPaused && !this._isMuted) || (playerPaused && this.state === LIVE_STATE.SPEAKING);
         if (this.audioSuspended !== nextSuspended) {
             this.audioSuspended = nextSuspended;
             this._notify();
         }
-        if (micSuspended || this._player.audioCtx?.state === 'suspended') {
+        if (micPaused || playerPaused) {
             this._attachGestureResume();
         } else {
             this._detachGestureResume();
@@ -571,7 +821,8 @@ class GeminiNativeEngine {
     unlockAudio() {
         try {
             this._player._initContext();
-            if (this._player.audioCtx && this._player.audioCtx.state === 'suspended') {
+            if (this._player.audioCtx && this._player.audioCtx.state !== 'running' && this._player.audioCtx.state !== 'closed') {
+                this._player.audioCtx.onstatechange = () => this._syncSuspendedState();
                 this._player.audioCtx.resume().then(() => this._syncSuspendedState()).catch(() => {});
             }
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -581,7 +832,7 @@ class GeminiNativeEngine {
                     this._micAudioCtx = new AudioContextClass();
                     this._micAudioCtx.onstatechange = () => this._syncSuspendedState();
                 }
-                if (this._micAudioCtx.state === 'suspended') {
+                if (this._micAudioCtx.state !== 'running') {
                     this._micAudioCtx.resume().then(() => this._syncSuspendedState()).catch(() => {});
                 } else {
                     this._syncSuspendedState();
@@ -593,9 +844,70 @@ class GeminiNativeEngine {
     }
 
     setVoice(voice) {
-        if (voice) {
+        if (voice && voice !== this.voice) {
             this.voice = voice;
+            try { localStorage.setItem('juju_voice_name', voice); } catch { /* ignore */ }
+            this._notify();
+            // Apply live voice change cleanly on reconnect if currently connected
+            if (this.isConnected && !this._intentionalDisconnect) {
+                this._resumptionHandle = null;
+                this.disconnect().then(() => {
+                    this._intentionalDisconnect = false;
+                    this.connect();
+                });
+            }
         }
+    }
+
+    async refreshSpeakers() {
+        try {
+            if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return [];
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const speakers = devices
+                .filter((d) => d.kind === 'audiooutput')
+                .map((d, idx) => ({
+                    deviceId: d.deviceId,
+                    label: d.label || `Speaker ${idx + 1}`,
+                }));
+            this.availableSpeakers = speakers;
+            const current = speakers.find((s) => s.deviceId === this.selectedSpeakerId);
+            if (current) {
+                this.selectedSpeakerLabel = current.label;
+            } else if (this.selectedSpeakerId) {
+                this.selectedSpeakerId = '';
+                this.selectedSpeakerLabel = speakers[0]?.label || '';
+            } else {
+                this.selectedSpeakerLabel = speakers[0]?.label || '';
+            }
+            this._notify();
+            return speakers;
+        } catch {
+            return [];
+        }
+    }
+
+    async setSpeakerDevice(deviceId) {
+        this.selectedSpeakerId = deviceId || '';
+        try {
+            if (deviceId) {
+                localStorage.setItem('juju_speaker_device_id', deviceId);
+            } else {
+                localStorage.removeItem('juju_speaker_device_id');
+            }
+        } catch { /* ignore */ }
+        const matched = this.availableSpeakers.find((s) => s.deviceId === deviceId);
+        this.selectedSpeakerLabel = matched?.label || '';
+        await this._player.setOutputDevice(this.selectedSpeakerId);
+        this._notify();
+        return true;
+    }
+
+    setSpeakerVolume(vol) {
+        const clamped = Math.max(0, Math.min(1.5, Number.isFinite(Number(vol)) ? Number(vol) : DEFAULT_SPEAKER_VOL));
+        this.speakerVolume = clamped;
+        this._player.setVolume(clamped);
+        try { localStorage.setItem('juju_speaker_volume', String(clamped)); } catch { /* ignore */ }
+        this._notify();
     }
 
     subscribe(listener) {
@@ -613,19 +925,25 @@ class GeminiNativeEngine {
 
     _getState() {
         return {
-            state:            this.state,
-            audioLevel:       this.audioLevel,
-            isConnected:      this.isConnected,
-            inputTranscript:  this.lastInputTranscript,
-            outputTranscript: this.lastOutputTranscript,
-            error:            this.error,
-            audioSuspended:   this.audioSuspended,
-            micActive:        this.micActive,
-            availableMics:    this.availableMics,
-            selectedMicId:    this.selectedMicId,
-            selectedMicLabel: this.selectedMicLabel,
-            micWarning:       this.micWarning,
-            isPlaying:        this.state === LIVE_STATE.SPEAKING,
+            state:                this.state,
+            audioLevel:           this.audioLevel,
+            isConnected:          this.isConnected,
+            inputTranscript:      this.lastInputTranscript,
+            outputTranscript:     this.lastOutputTranscript,
+            error:                this.error,
+            audioSuspended:       this.audioSuspended,
+            micActive:            this.micActive,
+            availableMics:        this.availableMics,
+            selectedMicId:        this.selectedMicId,
+            selectedMicLabel:     this.selectedMicLabel,
+            availableSpeakers:    this.availableSpeakers,
+            selectedSpeakerId:    this.selectedSpeakerId,
+            selectedSpeakerLabel: this.selectedSpeakerLabel,
+            canSelectSpeaker:     this.canSelectSpeaker,
+            speakerVolume:        this.speakerVolume,
+            voice:                this.voice,
+            micWarning:           this.micWarning,
+            isPlaying:            this.state === LIVE_STATE.SPEAKING,
         };
     }
 
@@ -743,6 +1061,12 @@ class GeminiNativeEngine {
                 inputAudioTranscription: {},
                 outputAudioTranscription: {},
                 tools: this._buildToolDeclarations(),
+                contextWindowCompression: {
+                    slidingWindow: {},
+                },
+                sessionResumption: this._resumptionHandle
+                    ? { handle: this._resumptionHandle }
+                    : {},
             };
 
             // Gemini Live VAD must use the enum values defined by the API.
@@ -943,6 +1267,8 @@ class GeminiNativeEngine {
     async disconnect() {
         this._intentionalDisconnect = true;
         this._sessionId = (this._sessionId || 0) + 1;
+        this._turnGen++;
+        this._resumptionHandle = null;
         this._pendingToolCalls = 0;
         this._accumulatedInputTranscript = '';
         this._accumulatedOutputTranscript = '';
@@ -1016,6 +1342,21 @@ class GeminiNativeEngine {
     }
 
     _onSessionMessage(response) {
+        // Session resumption handle for seamless reconnects across ~10-min socket refreshes
+        if (response.sessionResumptionUpdate?.resumable && response.sessionResumptionUpdate?.newHandle) {
+            this._resumptionHandle = response.sessionResumptionUpdate.newHandle;
+        }
+
+        // Proactive reconnect on GoAway signal before server forcibly drops the call
+        if (response.goAway && !this._intentionalDisconnect) {
+            console.log('[GeminiNative] Received goAway, scheduling seamless reconnect...');
+            this._scheduleReconnect(250);
+        }
+
+        if (response.toolCallCancellation?.ids?.length) {
+            this._pendingToolCalls = Math.max(0, this._pendingToolCalls - response.toolCallCancellation.ids.length);
+        }
+
         if (response.toolCall) {
             this._flushPendingInputTranscript();
             this._handleToolCall(response.toolCall);
@@ -1024,12 +1365,21 @@ class GeminiNativeEngine {
 
         const content = response.serverContent;
         if (!content) {
+            if (response.interactionStatus === 'IDLE' && this.state === LIVE_STATE.THINKING && this._pendingToolCalls === 0) {
+                this._clearThinkingTimer();
+                this._setState(LIVE_STATE.LISTENING);
+            }
             return;
         }
 
-        // Instant Barge-In
+        // Instant Barge-In (click-free 15ms fade-out on turn bus)
         if (content.interrupted) {
+            this._turnGen++;
             this._clearThinkingTimer();
+            if (this._turnCompleteTimer) {
+                clearTimeout(this._turnCompleteTimer);
+                this._turnCompleteTimer = null;
+            }
             this._player.interrupt();
             this._accumulatedOutputTranscript = '';
             this._setState(LIVE_STATE.LISTENING);
@@ -1044,12 +1394,11 @@ class GeminiNativeEngine {
             this._notify();
         }
 
-        // Input Transcript (can arrive incrementally before `finished: true` or model response)
+        // Input Transcript — preserve server spacing (never blindly inject spaces inside Malayalam/English subword chunks)
         if (content.inputTranscription?.text) {
             const chunk = content.inputTranscription.text;
             const prev = this._accumulatedInputTranscript || '';
-            const needsSpace = prev && !prev.endsWith(' ') && !chunk.startsWith(' ');
-            this._accumulatedInputTranscript = prev ? `${prev}${needsSpace ? ' ' : ''}${chunk}` : chunk;
+            this._accumulatedInputTranscript = (prev + chunk).replace(/ {2,}/g, ' ');
             this.lastInputTranscript = this._accumulatedInputTranscript;
             this._accumulatedOutputTranscript = '';
 
@@ -1083,7 +1432,10 @@ class GeminiNativeEngine {
                         clearTimeout(this._turnCompleteTimer);
                         this._turnCompleteTimer = null;
                     }
-                    this._setState(LIVE_STATE.SPEAKING);
+                    this._turnGen++;
+                    if (this.state !== LIVE_STATE.SPEAKING) {
+                        this._setState(LIVE_STATE.SPEAKING);
+                    }
                     this._player.playPcmChunk(part.inlineData.data, OUTPUT_SAMPLE_RATE);
                 }
             }
@@ -1096,34 +1448,39 @@ class GeminiNativeEngine {
                 this.onOutputTranscript?.('', this._accumulatedOutputTranscript, true);
                 this._accumulatedOutputTranscript = '';
             }
-            // Use a debounced timer so we only flip to LISTENING after all queued
-            // audio source nodes have actually finished playing.
+            const expectedTurn = this._turnGen;
             if (this._turnCompleteTimer) {
                 clearTimeout(this._turnCompleteTimer);
             }
             this._turnCompleteTimer = setTimeout(() => {
                 this._turnCompleteTimer = null;
-                if (this.state === LIVE_STATE.SPEAKING && this._player.activeSourceNodes.length === 0) {
+                if (expectedTurn !== this._turnGen) return;
+                if (this.state === LIVE_STATE.SPEAKING && !this._player.isPlaying()) {
                     this._setState(LIVE_STATE.LISTENING);
                 } else if (this.state === LIVE_STATE.SPEAKING) {
-                    // Still playing: poll until done (capped so suspended AudioContext never hangs forever)
+                    // Still draining queued speaker audio: poll until complete (capped)
                     let checks = 0;
                     const waitForPlayback = () => {
+                        if (expectedTurn !== this._turnGen) return;
                         checks++;
-                        if (this._player.activeSourceNodes.length === 0 || checks > 150) {
+                        if (!this._player.isPlaying() || checks > 200) {
                             if (this.state === LIVE_STATE.SPEAKING) {
                                 this._setState(LIVE_STATE.LISTENING);
                             }
                         } else {
-                            setTimeout(waitForPlayback, 100);
+                            setTimeout(waitForPlayback, 80);
                         }
                     };
-                    setTimeout(waitForPlayback, 100);
-                } else if (this.state === LIVE_STATE.THINKING && this._pendingToolCalls === 0) {
+                    setTimeout(waitForPlayback, 80);
+                } else if (
+                    this.state === LIVE_STATE.THINKING &&
+                    this._pendingToolCalls === 0 &&
+                    response.interactionStatus !== 'IN_PROGRESS'
+                ) {
                     this._clearThinkingTimer();
                     this._setState(LIVE_STATE.LISTENING);
                 }
-            }, 350);
+            }, 220);
         }
     }
 
@@ -1468,6 +1825,7 @@ class GeminiNativeEngine {
                 }
             }
             this.refreshMicrophones();
+            this.refreshSpeakers();
 
             tracks.forEach((t) => {
                 t.enabled = !this._isMuted;
@@ -1548,9 +1906,15 @@ class GeminiNativeEngine {
                     }
                 }
 
-                // Keep streaming mic audio even while SPEAKING so barge-in works and
-                // a delayed/suspended playback state can never deafen the microphone.
-                if (this.state !== LIVE_STATE.SPEAKING) {
+                // Keep streaming mic audio while SPEAKING when hardware AEC is enabled so barge-in works.
+                // When raw constraints (no AEC) are active, gate low-level speaker bleed so Juju never
+                // hears its own speaker output and interrupts itself!
+                if (this.state === LIVE_STATE.SPEAKING && this._useRawConstraints && this._player.isPlaying()) {
+                    const echoGate = Math.max(0.055, this._lastPlayerLevel * 0.14);
+                    if (rms < echoGate) {
+                        return;
+                    }
+                } else if (this.state !== LIVE_STATE.SPEAKING) {
                     const perceptual = rms > 0.0003 ? Math.min(1.0, Math.pow(rms, 0.45) * 1.35) : 0;
                     this._updateAudioLevel(perceptual);
                 }
