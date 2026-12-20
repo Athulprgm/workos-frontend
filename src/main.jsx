@@ -15,6 +15,7 @@ import { WorkspaceProvider } from './lib/workspace';
 const AiCommandCenter = lazy(() => import('./pages/AiCommandCenter'));
 const CalendarView = lazy(() => import('./pages/CalendarView'));
 const Documentation = lazy(() => import('./pages/Documentation'));
+const FixPromptView = lazy(() => import('./pages/FixPromptView'));
 const GitHubIntegration = lazy(() => import('./pages/GitHubIntegration'));
 const GoogleSheets = lazy(() => import('./pages/GoogleSheets'));
 const Login = lazy(() => import('./pages/Login'));
@@ -132,6 +133,7 @@ createRoot(container).render(
                                                 <Route path="ai" element={<AiCommandCenter />} />
                                                 <Route path="testing" element={<Testing />} />
                                                 <Route path="testing/builds" element={<TestBuilds />} />
+                                                <Route path="testing/fix-prompt" element={<FixPromptView />} />
                                                 <Route path="qa" element={<Navigate to="/testing" replace />} />
                                                 <Route path="bugs" element={<Navigate to="/testing" replace />} />
                                                 <Route path="github" element={<GitHubIntegration />} />

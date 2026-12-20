@@ -23,6 +23,7 @@ import {
     RefreshCw,
     RotateCcw,
     ShieldCheck,
+    Sparkles,
     TestTube,
     Trash2,
     UserPlus,
@@ -949,6 +950,14 @@ export default function Testing() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {!isTester && (
+                            <Button
+                                variant="secondary"
+                                onClick={() => navigate(projectId ? `/testing/fix-prompt?project=${encodeURIComponent(projectId)}` : '/testing/fix-prompt')}
+                            >
+                                <Sparkles className="h-3.5 w-3.5" /> Fix prompt
+                            </Button>
+                        )}
                         <Button variant="secondary" onClick={() => navigate('/testing/builds')}>
                             <TestTube className="h-3.5 w-3.5" /> Test builds
                         </Button>

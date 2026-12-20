@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Clipboard, ExternalLink, Eye, EyeOff, ShieldCheck, TestTube, Trash2 } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Clipboard, ExternalLink, Eye, EyeOff, ShieldCheck, Sparkles, TestTube, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, Field, Modal, SearchField, Select, Spinner, Textarea } from '../components/ui';
 import { useConfirm } from '../components/ConfirmModal';
@@ -48,6 +48,7 @@ async function copyToClipboard(value) {
 }
 
 export default function TestBuilds() {
+    const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const buildParam = searchParams.get('build');
     const toast = useToast();
@@ -344,9 +345,25 @@ export default function TestBuilds() {
                     <p className="mt-1 text-xs text-muted">QA release history, credentials, and module results.</p>
                 </div>
                 {!build ? (
-                    <Button variant="secondary" size="sm" onClick={loadList} loading={loading}>Refresh</Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {!testerMode && (
+                            <Button variant="secondary" size="sm" onClick={() => navigate('/testing/fix-prompt')}>
+                                <Sparkles className="h-3.5 w-3.5" /> Fix prompt
+                            </Button>
+                        )}
+                        <Button variant="secondary" size="sm" onClick={loadList} loading={loading}>Refresh</Button>
+                    </div>
                 ) : (
                     <div className="flex flex-wrap items-center gap-2">
+                        {!testerMode && (
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => navigate(`/testing/fix-prompt?project=${encodeURIComponent(build.project_id)}&build=${encodeURIComponent(build.id)}`)}
+                            >
+                                <Sparkles className="h-3.5 w-3.5" /> Fix prompt
+                            </Button>
+                        )}
                         {!testerMode && (
                             <Button variant="danger" size="sm" onClick={deleteBuild} loading={deletingBuild}>
                                 <Trash2 className="h-3.5 w-3.5" /> Delete build
