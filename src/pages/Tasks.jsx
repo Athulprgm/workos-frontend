@@ -288,7 +288,7 @@ export default function Tasks() {
             <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-line/60">
                 <div>
                     <div className="flex items-center gap-2">
-                        <CheckSquare className="h-5 w-5 text-accent" />
+                        <CheckSquare className="h-5 w-5 text-accent-text" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">
                             Daily Task Management
                         </h1>
@@ -416,7 +416,7 @@ export default function Tasks() {
             {/* Main Content Area Based on Layout Mode */}
             {loading ? (
                 <div className="flex justify-center py-20">
-                    <Spinner label="Loading tasks" className="h-6 w-6 text-accent" />
+                    <Spinner label="Loading tasks" className="h-6 w-6 text-accent-text" />
                 </div>
             ) : tasks.length === 0 ? (
                 <EmptyState
@@ -465,7 +465,7 @@ export default function Tasks() {
                                                 )}
                                             </div>
 
-                                            <p className="font-semibold text-ink-bright group-hover:text-accent">
+                                            <p className="font-semibold text-ink-bright group-hover:text-accent-text">
                                                 {t.title}
                                             </p>
 
@@ -495,7 +495,7 @@ export default function Tasks() {
                                     <button
                                         type="button"
                                         onClick={() => handleStatusToggle(t)}
-                                        className="cursor-pointer text-muted hover:text-accent"
+                                        className="cursor-pointer text-muted hover:text-accent-text"
                                     >
                                         <CheckCircle2 className={`h-4 w-4 ${t.status === 'done' ? 'text-teal-400' : 'text-muted'}`} />
                                     </button>
@@ -558,14 +558,14 @@ export default function Tasks() {
                                                 {t.title}
                                             </p>
                                             {t.recurring && t.recurring !== 'none' && (
-                                                <span className="flex items-center gap-0.5 text-[9px] font-mono text-accent bg-accent/10 px-1 py-0.2 rounded border border-accent/20">
+                                                <span className="flex items-center gap-0.5 text-[9px] font-mono text-accent-text bg-accent/10 px-1 py-0.2 rounded border border-accent/20">
                                                     <Repeat className="h-2.5 w-2.5" /> {t.recurring}
                                                 </span>
                                             )}
                                         </div>
 
                                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted font-mono">
-                                            <span className="text-accent">{t.project_name || 'General Project'}</span>
+                                            <span className="text-accent-text">{t.project_name || 'General Project'}</span>
                                             {t.due_at && (
                                                 <>
                                                     <span>•</span>
@@ -597,7 +597,7 @@ export default function Tasks() {
                                         <button
                                             type="button"
                                             onClick={() => handleLogTime(t, 15)}
-                                            className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-mono text-muted hover:text-accent hover:border-accent cursor-pointer"
+                                            className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-mono text-muted hover:text-accent-text hover:border-accent cursor-pointer"
                                             title="Log 15 minutes of work"
                                         >
                                             +15m
@@ -605,7 +605,7 @@ export default function Tasks() {
                                         <button
                                             type="button"
                                             onClick={() => handleLogTime(t, 30)}
-                                            className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-mono text-muted hover:text-accent hover:border-accent cursor-pointer"
+                                            className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-mono text-muted hover:text-accent-text hover:border-accent cursor-pointer"
                                             title="Log 30 minutes of work"
                                         >
                                             +30m
@@ -797,7 +797,7 @@ export default function Tasks() {
                             {viewingHistoryTask.activity_history?.map((entry, idx) => (
                                 <div key={idx} className="p-3 rounded-lg bg-surface border border-line text-xs font-mono">
                                     <div className="flex items-center justify-between text-[10px] text-muted mb-1">
-                                        <span className="uppercase text-accent font-bold">{entry.event}</span>
+                                        <span className="uppercase text-accent-text font-bold">{entry.event}</span>
                                         <span>{entry.timestamp ? new Date(entry.timestamp).toLocaleString() : ''}</span>
                                     </div>
                                     <p className="text-ink">{entry.description}</p>

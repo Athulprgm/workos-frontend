@@ -447,7 +447,7 @@ export default function GitHubIntegration() {
                                             className="h-14 w-14 rounded-full border border-line shadow-md"
                                         />
                                     ) : (
-                                        <div className="h-14 w-14 rounded-full bg-accent/20 flex items-center justify-center text-xl font-bold text-accent">
+                                        <div className="h-14 w-14 rounded-full bg-accent/20 flex items-center justify-center text-xl font-bold text-accent-text">
                                             {connection.account.username?.charAt(0).toUpperCase()}
                                         </div>
                                     )}
@@ -460,7 +460,7 @@ export default function GitHubIntegration() {
                                                 href={connection.account.html_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="text-xs text-accent hover:underline font-mono"
+                                                className="text-xs text-accent-text hover:underline font-mono"
                                             >
                                                 @{connection.account.username} ↗
                                             </a>
@@ -551,7 +551,7 @@ export default function GitHubIntegration() {
                                             <button
                                                 type="button"
                                                 onClick={() => selectRepositoryForInspection(repo)}
-                                                className="text-xs font-semibold text-accent hover:text-accent-soft cursor-pointer transition-colors"
+                                                className="text-xs font-semibold text-accent-text hover:text-accent-soft cursor-pointer transition-colors"
                                             >
                                                 Inspect →
                                             </button>
@@ -578,7 +578,7 @@ export default function GitHubIntegration() {
                                         <div key={evt.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between">
                                             <div className="flex flex-col">
                                                 <div className="flex items-center gap-2">
-                                                    <code className="font-mono text-accent text-[11px] font-bold">
+                                                    <code className="font-mono text-accent-text text-[11px] font-bold">
                                                         {evt.event}
                                                     </code>
                                                     <span className="font-mono text-[10px] text-muted truncate max-w-[140px]">
@@ -704,7 +704,7 @@ export default function GitHubIntegration() {
                                                         href={repo.html_url}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="text-sm font-semibold text-ink-bright hover:text-accent transition-colors flex items-center gap-1"
+                                                        className="text-sm font-semibold text-ink-bright hover:text-accent-text transition-colors flex items-center gap-1"
                                                     >
                                                         <span>{repo.name}</span>
                                                         <span className="text-[10px] text-muted">↗</span>
@@ -764,7 +764,7 @@ export default function GitHubIntegration() {
                         <div className="flex flex-wrap items-center justify-between gap-4">
                             <div className="flex items-center gap-3">
                                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 border border-accent/20">
-                                    <FolderGit2 className="h-4.5 w-4.5 text-accent" strokeWidth={2.25} />
+                                    <FolderGit2 className="h-4.5 w-4.5 text-accent-text" strokeWidth={2.25} />
                                 </span>
                                 <div>
                                     <div className="flex items-center gap-2">
@@ -776,7 +776,7 @@ export default function GitHubIntegration() {
                                                 href={selectedRepo.html_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="text-xs text-accent hover:underline"
+                                                className="text-xs text-accent-text hover:underline"
                                             >
                                                 View on GitHub ↗
                                             </a>
@@ -906,14 +906,14 @@ export default function GitHubIntegration() {
                                             </div>
 
                                             <div className="flex items-center gap-2 self-start sm:self-center">
-                                                <code className="rounded bg-panel px-2 py-1 font-mono text-[11px] text-accent border border-line">
+                                                <code className="rounded bg-panel px-2 py-1 font-mono text-[11px] text-accent-text border border-line">
                                                     {c.short_sha}
                                                 </code>
                                                 <a
                                                     href={c.html_url}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="rounded p-1 text-muted hover:text-accent transition-colors"
+                                                    className="rounded p-1 text-muted hover:text-accent-text transition-colors"
                                                     title="View commit on GitHub"
                                                 >
                                                     ↗
@@ -970,7 +970,7 @@ export default function GitHubIntegration() {
                                                 href={b.html_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="text-xs text-accent hover:underline font-medium"
+                                                className="text-xs text-accent-text hover:underline font-medium"
                                             >
                                                 Browse Branch ↗
                                             </a>
@@ -1001,7 +1001,7 @@ export default function GitHubIntegration() {
                                         type="button"
                                         onClick={() => setPrStateFilter('open')}
                                         className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer ${
-                                            prStateFilter === 'open' ? 'bg-accent/20 text-accent font-semibold border border-accent/30' : 'text-muted'
+                                            prStateFilter === 'open' ? 'bg-accent/20 text-accent-text font-semibold border border-accent/30' : 'text-muted'
                                         }`}
                                     >
                                         Open
@@ -1039,7 +1039,7 @@ export default function GitHubIntegration() {
                                                         href={pr.html_url}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="font-semibold text-ink-bright hover:text-accent transition-colors"
+                                                        className="font-semibold text-ink-bright hover:text-accent-text transition-colors"
                                                     >
                                                         {pr.title}
                                                     </a>
@@ -1102,7 +1102,7 @@ export default function GitHubIntegration() {
                                                         href={issue.html_url}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="font-semibold text-ink-bright hover:text-accent transition-colors"
+                                                        className="font-semibold text-ink-bright hover:text-accent-text transition-colors"
                                                     >
                                                         {issue.title}
                                                     </a>
@@ -1174,7 +1174,7 @@ export default function GitHubIntegration() {
                                     <tbody className="divide-y divide-line">
                                         {webhookEvents.map((evt) => (
                                             <tr key={evt.id} className="hover:bg-panel/40 transition-colors">
-                                                <td className="py-2.5 px-3 font-mono text-accent text-[11px]">
+                                                <td className="py-2.5 px-3 font-mono text-accent-text text-[11px]">
                                                     {evt.id}
                                                 </td>
                                                 <td className="py-2.5 px-3">
@@ -1215,7 +1215,7 @@ export default function GitHubIntegration() {
                             <div className="grid gap-3 sm:grid-cols-2">
                                 <div className="rounded-lg border border-line bg-panel p-3">
                                     <p className="font-semibold text-ink">Payload URL in GitHub Settings</p>
-                                    <code className="text-accent text-[11px] block mt-1">
+                                    <code className="text-accent-text text-[11px] block mt-1">
                                         https://&lt;your-subdomain&gt;.ngrok-free.app/api/github/webhook
                                     </code>
                                 </div>
@@ -1241,7 +1241,7 @@ export default function GitHubIntegration() {
                                     <p className="font-semibold text-ink-bright">Backend Callback URL</p>
                                     <p className="text-muted text-[11px]">Configured redirect target for GitHub OAuth flow</p>
                                 </div>
-                                <code className="bg-panel px-2.5 py-1 rounded text-accent font-mono text-[11px] border border-line">
+                                <code className="bg-panel px-2.5 py-1 rounded text-accent-text font-mono text-[11px] border border-line">
                                     http://localhost:8000/api/github/callback
                                 </code>
                             </div>
@@ -1261,7 +1261,7 @@ export default function GitHubIntegration() {
                                     <p className="font-semibold text-ink-bright">Webhook Ingestion Endpoint</p>
                                     <p className="text-muted text-[11px]">HMAC-SHA256 signature verified delivery receiver</p>
                                 </div>
-                                <code className="bg-panel px-2.5 py-1 rounded text-accent font-mono text-[11px] border border-line">
+                                <code className="bg-panel px-2.5 py-1 rounded text-accent-text font-mono text-[11px] border border-line">
                                     http://localhost:8000/api/github/webhook
                                 </code>
                             </div>

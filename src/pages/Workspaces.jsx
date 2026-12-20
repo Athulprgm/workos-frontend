@@ -139,7 +139,7 @@ export default function Workspaces() {
             <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-line/60">
                 <div>
                     <div className="flex items-center gap-2">
-                        <Building2 className="h-5 w-5 text-accent" />
+                        <Building2 className="h-5 w-5 text-accent-text" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">
                             Multi-Company Workspaces
                         </h1>
@@ -217,7 +217,7 @@ export default function Workspaces() {
                                     </div>
                                     <div className="flex items-center gap-1">
                                         {isSelected && (
-                                            <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-accent">
+                                            <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-accent-text">
                                                 <Check className="h-3 w-3" /> ACTIVE
                                             </span>
                                         )}
@@ -240,7 +240,7 @@ export default function Workspaces() {
                                 {/* Telemetry stats */}
                                 <div className="mt-4 grid grid-cols-2 gap-2 border-t border-line/60 pt-3 text-xs">
                                     <div className="flex items-center gap-2 text-muted">
-                                        <FolderKanban className="h-3.5 w-3.5 text-accent" />
+                                        <FolderKanban className="h-3.5 w-3.5 text-accent-text" />
                                         <span>{ws.projects_count || 0} Projects</span>
                                     </div>
                                     <div className="flex items-center gap-2 text-muted">

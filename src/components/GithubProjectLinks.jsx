@@ -239,7 +239,7 @@ export default function GithubProjectLinks({ repositories = [] }) {
                 }
             >
                 {loading ? (
-                    <div className="flex justify-center py-10"><Spinner label="Loading repository links" className="h-5 w-5 text-accent" /></div>
+                    <div className="flex justify-center py-10"><Spinner label="Loading repository links" className="h-5 w-5 text-accent-text" /></div>
                 ) : links.length === 0 ? (
                     <EmptyState title="No repositories linked" description="Link a repository above to display issues and receive webhook updates." icon={<Link2 className="mx-auto h-5 w-5" />} />
                 ) : (
@@ -319,7 +319,7 @@ export default function GithubProjectLinks({ repositories = [] }) {
                     }
                 >
                     {loadingIssues ? (
-                        <div className="flex justify-center py-10"><Spinner label="Loading issues" className="h-5 w-5 text-accent" /></div>
+                        <div className="flex justify-center py-10"><Spinner label="Loading issues" className="h-5 w-5 text-accent-text" /></div>
                     ) : issues.length === 0 ? (
                         <EmptyState title="No issues found" description="This repository has no accessible issues." icon={<Bug className="mx-auto h-5 w-5" />} />
                     ) : (
@@ -329,7 +329,7 @@ export default function GithubProjectLinks({ repositories = [] }) {
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="font-mono text-muted">#{issue.number}</span>
-                                            <a href={issue.html_url} target="_blank" rel="noreferrer" className="truncate font-semibold text-ink-bright hover:text-accent">
+                                            <a href={issue.html_url} target="_blank" rel="noreferrer" className="truncate font-semibold text-ink-bright hover:text-accent-text">
                                                 {issue.title}
                                             </a>
                                             <Badge tone={issue.state === 'open' ? 'accent' : 'neutral'}>{issue.state}</Badge>

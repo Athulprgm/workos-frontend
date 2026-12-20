@@ -1,5 +1,5 @@
 import { testAccounts } from '../lib/testAccounts';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlertTriangle,
@@ -86,6 +86,7 @@ const EMPTY_BUG = {
 
 export default function Testing() {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
     const { user } = useAuth();
     const isTester = user?.role === 'tester';
     const confirm = useConfirm();
@@ -164,10 +165,10 @@ export default function Testing() {
             }
         } catch (err) {
             if (requestId === statsRequestRef.current) {
-                console.error('Failed to load bug statistics', err);
+                toast.error(err.message || 'Failed to load bug statistics.');
             }
         }
-    }, [projectId]);
+    }, [projectId, toast]);
 
     const loadBugs = useCallback(async () => {
         const requestId = ++bugsRequestRef.current;
@@ -204,11 +205,37 @@ export default function Testing() {
             const res = await api.testing.invitations.list();
             setInvitations(res.data || []);
         } catch (err) {
-            console.error('Failed to load tester invitations', err);
+            toast.error(err.message || 'Failed to load tester invitations.');
         } finally {
             setInvitationsLoading(false);
         }
-    }, [isTester]);
+    }, [isTester, toast]);
+
+    useEffect(() => {
+        const linkedProject = searchParams.get('project');
+        const linkedBug = searchParams.get('bug');
+        if (linkedProject && !projectId) {
+            setProjectId(linkedProject);
+        }
+        if (linkedBug) {
+            api.testing.bugs.get(linkedBug)
+                .then((res) => {
+                    if (res?.data) {
+                        setViewingBug(res.data);
+                    }
+                })
+                .catch((err) => {
+                    toast.error(err.message || 'Could not open the linked bug.');
+                })
+                .finally(() => {
+                    const next = new URLSearchParams(searchParams);
+                    next.delete('bug');
+                    setSearchParams(next, { replace: true });
+                });
+        }
+        // Only run when query params change.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchParams]);
 
     useEffect(() => {
         loadProjects();
@@ -908,7 +935,7 @@ export default function Testing() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-panel text-accent shadow-xs">
+                            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-panel text-accent-text shadow-xs">
                                 <Bug className="h-4.5 w-4.5" />
                             </span>
                             <h1 className="text-xl font-extrabold tracking-tight text-ink-bright">Testing &amp; Bug Management</h1>
@@ -968,7 +995,7 @@ export default function Testing() {
                     <Alert tone="info" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0 flex-1">
                             <p className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-bright">
-                                <KeyRound className="h-3.5 w-3.5 text-accent" /> Tester access key (shown once)
+                                <KeyRound className="h-3.5 w-3.5 text-accent-text" /> Tester access key (shown once)
                                 {keyMeta?.name && (
                                     <span className="font-normal text-muted">— {keyMeta.name}{keyMeta.email ? ` (${keyMeta.email})` : ''}</span>
                                 )}
@@ -988,7 +1015,7 @@ export default function Testing() {
                                     <button
                                         type="button"
                                         onClick={() => copyText(keyMeta.loginUrl, 'Tester login link')}
-                                        className="inline-flex items-center gap-1 font-semibold text-accent hover:underline cursor-pointer"
+                                        className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline cursor-pointer"
                                     >
                                         <Copy className="h-3 w-3" /> Copy login link
                                     </button>
@@ -1033,7 +1060,7 @@ export default function Testing() {
                 >
                     {projectsLoading ? (
                         <div className="flex justify-center py-12">
-                            <Spinner label="Loading projects" className="h-5 w-5 text-accent" />
+                            <Spinner label="Loading projects" className="h-5 w-5 text-accent-text" />
                         </div>
                     ) : !selectedProject ? (
                         <EmptyState
@@ -1072,7 +1099,7 @@ export default function Testing() {
                                                 href={selectedProject.testing_url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="mt-1 inline-flex max-w-full items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
+                                                className="mt-1 inline-flex max-w-full items-center gap-1.5 text-xs font-semibold text-accent-text hover:underline"
                                             >
                                                 <span className="truncate">{selectedProject.testing_url}</span>
                                                 <ExternalLink className="h-3.5 w-3.5 shrink-0" />
@@ -1098,7 +1125,7 @@ export default function Testing() {
                                                 href={selectedProject.testing_base_url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="mt-1 block truncate text-xs font-semibold text-accent hover:underline"
+                                                className="mt-1 block truncate text-xs font-semibold text-accent-text hover:underline"
                                             >
                                                 {selectedProject.testing_base_url}
                                             </a>
@@ -1163,7 +1190,7 @@ export default function Testing() {
                                                             )}
                                                             {account.password && (
                                                                 <details className="group rounded-xl border border-line bg-surface-subtle/60 px-3 py-2">
-                                                                    <summary className="cursor-pointer select-none text-[11px] font-semibold text-accent hover:underline">
+                                                                    <summary className="cursor-pointer select-none text-[11px] font-semibold text-accent-text hover:underline">
                                                                         Show password
                                                                     </summary>
                                                                     <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/60 pt-2">
@@ -1271,7 +1298,7 @@ export default function Testing() {
                                     disabled={exportAction === 'excel'}
                                     title="Export bug table for Google Sheets"
                                 >
-                                    <Download className="h-3.5 w-3.5 text-accent" /> Google Sheet
+                                    <Download className="h-3.5 w-3.5 text-accent-text" /> Google Sheet
                                 </Button>
                                 <Button
                                     size="sm"
@@ -1329,7 +1356,7 @@ export default function Testing() {
                         <div className="mt-4">
                             {loading ? (
                                 <div className="flex justify-center py-12">
-                                    <Spinner label="Loading bugs" className="h-5 w-5 text-accent" />
+                                    <Spinner label="Loading bugs" className="h-5 w-5 text-accent-text" />
                                 </div>
                             ) : bugs.length === 0 ? (
                                 <EmptyState
@@ -1376,7 +1403,7 @@ export default function Testing() {
                                                 return (
                                                     <TableRow key={bug.id}>
                                                         <TableCell className="whitespace-nowrap">
-                                                            <div className="font-mono text-xs font-bold text-accent">{bug.bug_id}</div>
+                                                            <div className="font-mono text-xs font-bold text-accent-text">{bug.bug_id}</div>
                                                             <div className="font-mono text-[10px] text-muted-dim">#{bug.number}</div>
                                                         </TableCell>
                                                         <TableCell className="max-w-[130px]">
@@ -1391,7 +1418,7 @@ export default function Testing() {
                                                                     type="button"
                                                                     onClick={() => setViewingBug(bug)}
                                                                     title={bug.title}
-                                                                    className="min-w-0 truncate text-left font-semibold text-ink-bright hover:text-accent cursor-pointer transition-colors"
+                                                                    className="min-w-0 truncate text-left font-semibold text-ink-bright hover:text-accent-text cursor-pointer transition-colors"
                                                                 >
                                                                     {bug.title}
                                                                 </button>
@@ -1507,12 +1534,12 @@ export default function Testing() {
                     }
                 >
                     <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-line bg-surface-subtle/60 p-3.5 text-[11px] leading-relaxed text-muted">
-                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-text" />
                         <span>Tester accounts are server-side restricted to the Testing API. Revoking an invitation deletes the tester's active sessions immediately.</span>
                     </div>
 
                     {invitationsLoading ? (
-                        <div className="flex justify-center py-8"><Spinner label="Loading testers" className="h-5 w-5 text-accent" /></div>
+                        <div className="flex justify-center py-8"><Spinner label="Loading testers" className="h-5 w-5 text-accent-text" /></div>
                     ) : invitations.length === 0 ? (
                         <EmptyState title="No testers invited" description="Invite a tester and assign the projects they may work on." icon={<KeyRound className="mx-auto h-5 w-5" />} />
                     ) : (
@@ -1801,7 +1828,7 @@ export default function Testing() {
                                         href={resolveApiAssetUrl(viewingBug.screenshot_url)}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
                                     >
                                         Open full size <ExternalLink className="h-3 w-3" />
                                     </a>
@@ -1874,7 +1901,7 @@ export default function Testing() {
                                 href={resolveApiAssetUrl(lightboxBug.screenshot_url)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex shrink-0 items-center gap-1 font-semibold text-accent hover:underline"
+                                className="inline-flex shrink-0 items-center gap-1 font-semibold text-accent-text hover:underline"
                             >
                                 Open in new tab <ExternalLink className="h-3.5 w-3.5" />
                             </a>
@@ -2047,7 +2074,7 @@ export default function Testing() {
                             href="https://sheets.new"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-accent hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline cursor-pointer"
                         >
                             Open sheets.new <ExternalLink className="h-3 w-3" />
                         </a>

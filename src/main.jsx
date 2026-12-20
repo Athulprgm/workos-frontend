@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
@@ -11,23 +11,24 @@ import { Button, Spinner } from './components/ui';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ThemeProvider } from './lib/theme';
 import { WorkspaceProvider } from './lib/workspace';
-import AiCommandCenter from './pages/AiCommandCenter';
-import CalendarView from './pages/CalendarView';
-import Documentation from './pages/Documentation';
-import GitHubIntegration from './pages/GitHubIntegration';
-import GoogleSheets from './pages/GoogleSheets';
-import Login from './pages/Login';
-import Mailbox from './pages/Mailbox';
-import Overview from './pages/Overview';
-import Projects from './pages/Projects';
-import PublicReportView from './pages/PublicReportView';
-import Reports from './pages/Reports';
-import Settings from './pages/Settings';
-import Tasks from './pages/Tasks';
-import Testing from './pages/Testing';
-import TestBuilds from './pages/TestBuilds';
-import TimeTracking from './pages/TimeTracking';
-import Workspaces from './pages/Workspaces';
+
+const AiCommandCenter = lazy(() => import('./pages/AiCommandCenter'));
+const CalendarView = lazy(() => import('./pages/CalendarView'));
+const Documentation = lazy(() => import('./pages/Documentation'));
+const GitHubIntegration = lazy(() => import('./pages/GitHubIntegration'));
+const GoogleSheets = lazy(() => import('./pages/GoogleSheets'));
+const Login = lazy(() => import('./pages/Login'));
+const Mailbox = lazy(() => import('./pages/Mailbox'));
+const Overview = lazy(() => import('./pages/Overview'));
+const Projects = lazy(() => import('./pages/Projects'));
+const PublicReportView = lazy(() => import('./pages/PublicReportView'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const Testing = lazy(() => import('./pages/Testing'));
+const TestBuilds = lazy(() => import('./pages/TestBuilds'));
+const TimeTracking = lazy(() => import('./pages/TimeTracking'));
+const Workspaces = lazy(() => import('./pages/Workspaces'));
 
 function FullPageSpinner({ label }) {
     return (
@@ -96,51 +97,53 @@ createRoot(container).render(
                     <BrowserRouter>
                         <AuthProvider>
                             <WorkspaceProvider>
-                                <Routes>
-                                    <Route
-                                        path="/login"
-                                        element={
-                                            <RedirectIfAuthenticated>
-                                                <Login />
-                                            </RedirectIfAuthenticated>
-                                        }
-                                    />
-                                    <Route path="/register" element={<Navigate to="/login" replace />} />
+                                <Suspense fallback={<FullPageSpinner label="Loading workspace" />}>
+                                    <Routes>
+                                        <Route
+                                            path="/login"
+                                            element={
+                                                <RedirectIfAuthenticated>
+                                                    <Login />
+                                                </RedirectIfAuthenticated>
+                                            }
+                                        />
+                                        <Route path="/register" element={<Navigate to="/login" replace />} />
 
-                                    {/* Public Work Report view for staff and stakeholders (no auth required) */}
-                                    <Route path="/reports/public" element={<PublicReportView />} />
-                                    <Route path="/reports/public/:token" element={<PublicReportView />} />
-                                    <Route path="/reports/view/:token" element={<PublicReportView />} />
-                                    <Route path="/public-reports" element={<PublicReportView />} />
-                                    <Route path="/public-reports/:token" element={<PublicReportView />} />
+                                        {/* Public Work Report view for staff and stakeholders (no auth required) */}
+                                        <Route path="/reports/public" element={<PublicReportView />} />
+                                        <Route path="/reports/public/:token" element={<PublicReportView />} />
+                                        <Route path="/reports/view/:token" element={<PublicReportView />} />
+                                        <Route path="/public-reports" element={<PublicReportView />} />
+                                        <Route path="/public-reports/:token" element={<PublicReportView />} />
 
-                                    <Route element={<RequireAuth />}>
-                                        <Route element={<AppShell />}>
-                                            <Route index element={<Overview />} />
-                                            <Route path="overview" element={<Navigate to="/" replace />} />
-                                            <Route path="workspaces" element={<Workspaces />} />
-                                            <Route path="projects" element={<Projects />} />
-                                            <Route path="projects/testing-handoffs" element={<Projects />} />
-                                            <Route path="tasks" element={<Tasks />} />
-                                            <Route path="mailbox" element={<Mailbox />} />
-                                            <Route path="calendar" element={<CalendarView />} />
-                                            <Route path="work-logs" element={<Navigate to="/reports" replace />} />
-                                            <Route path="reports" element={<Reports />} />
-                                            <Route path="time-tracking" element={<TimeTracking />} />
-                                            <Route path="ai" element={<AiCommandCenter />} />
-                                            <Route path="testing" element={<Testing />} />
-                                            <Route path="testing/builds" element={<TestBuilds />} />
-                                            <Route path="qa" element={<Navigate to="/testing" replace />} />
-                                            <Route path="bugs" element={<Navigate to="/testing" replace />} />
-                                            <Route path="github" element={<GitHubIntegration />} />
-                                            <Route path="google-sheets" element={<GoogleSheets />} />
-                                            <Route path="docs" element={<Documentation />} />
-                                            <Route path="settings" element={<Settings />} />
-                                            <Route path="team" element={<Navigate to="/" replace />} />
-                                            <Route path="*" element={<NotFound />} />
+                                        <Route element={<RequireAuth />}>
+                                            <Route element={<AppShell />}>
+                                                <Route index element={<Overview />} />
+                                                <Route path="overview" element={<Navigate to="/" replace />} />
+                                                <Route path="workspaces" element={<Workspaces />} />
+                                                <Route path="projects" element={<Projects />} />
+                                                <Route path="projects/testing-handoffs" element={<Projects />} />
+                                                <Route path="tasks" element={<Tasks />} />
+                                                <Route path="mailbox" element={<Mailbox />} />
+                                                <Route path="calendar" element={<CalendarView />} />
+                                                <Route path="work-logs" element={<Navigate to="/reports" replace />} />
+                                                <Route path="reports" element={<Reports />} />
+                                                <Route path="time-tracking" element={<TimeTracking />} />
+                                                <Route path="ai" element={<AiCommandCenter />} />
+                                                <Route path="testing" element={<Testing />} />
+                                                <Route path="testing/builds" element={<TestBuilds />} />
+                                                <Route path="qa" element={<Navigate to="/testing" replace />} />
+                                                <Route path="bugs" element={<Navigate to="/testing" replace />} />
+                                                <Route path="github" element={<GitHubIntegration />} />
+                                                <Route path="google-sheets" element={<GoogleSheets />} />
+                                                <Route path="docs" element={<Documentation />} />
+                                                <Route path="settings" element={<Settings />} />
+                                                <Route path="team" element={<Navigate to="/" replace />} />
+                                                <Route path="*" element={<NotFound />} />
+                                            </Route>
                                         </Route>
-                                    </Route>
-                                </Routes>
+                                    </Routes>
+                                </Suspense>
                             </WorkspaceProvider>
                         </AuthProvider>
                     </BrowserRouter>

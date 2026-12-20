@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Clipboard, ExternalLink, Eye, EyeOff, ShieldCheck, TestTube } from 'lucide-react';
+import { ArrowLeft, Clipboard, ExternalLink, Eye, EyeOff, ShieldCheck, TestTube, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { Alert, Badge, Button, Card, EmptyState, Field, Modal, SearchField, Select, Spinner, Textarea } from '../components/ui';
+import { useConfirm } from '../components/ConfirmModal';
 import { useAuth } from '../lib/auth';
 import { isTester } from '../lib/roles';
 import { useToast } from '../components/Toast';
@@ -50,8 +51,10 @@ export default function TestBuilds() {
     const [searchParams, setSearchParams] = useSearchParams();
     const buildParam = searchParams.get('build');
     const toast = useToast();
+    const confirm = useConfirm();
     const { user } = useAuth();
     const testerMode = isTester(user);
+    const [deletingBuild, setDeletingBuild] = useState(false);
 
     const requestIdRef = useRef(0);
 
@@ -126,7 +129,6 @@ export default function TestBuilds() {
             setError(msg);
             toast.error(msg);
             syncBuildState(null);
-            setSearchParams({});
         } finally {
             if (requestId === requestIdRef.current) {
                 setLoading(false);
@@ -167,6 +169,30 @@ export default function TestBuilds() {
     }, [builds, search, statusFilter]);
 
     const canEditBuild = !testerMode || (build && Number(build.tester?.id) === Number(user?.id));
+    const isBuildLocked = build?.status === 'qa_passed';
+
+    async function deleteBuild() {
+        if (!build || testerMode) return;
+        const ok = await confirm({
+            title: `Delete build ${build.version}?`,
+            description: 'This permanently removes this test build and its module results. Linked bugs will stay in the Testing module.',
+            confirmLabel: 'Delete build',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        setDeletingBuild(true);
+        try {
+            await api.testing.builds.remove(build.id);
+            toast.success(`Build ${build.version} deleted.`);
+            syncBuildState(null);
+            setSearchParams({});
+            await loadList();
+        } catch (err) {
+            toast.error(err.message || 'Could not delete this build.');
+        } finally {
+            setDeletingBuild(false);
+        }
+    }
 
     async function updateModule(moduleName, status, notes) {
         if (!build) return;
@@ -204,6 +230,13 @@ export default function TestBuilds() {
         if (!build) return;
         setPassing(true);
         try {
+            // Flush any edited module notes before requesting QA sign-off.
+            for (const mod of build.modules || []) {
+                const draft = moduleNotes[mod.module] ?? mod.notes ?? '';
+                if (draft !== (mod.notes || '')) {
+                    await api.testing.builds.updateModule(build.id, mod.module, { status: mod.status, notes: draft });
+                }
+            }
             const response = await api.testing.builds.pass(build.id, { qa_notes: qaNotes });
             syncBuildState(response.data);
             toast.success('QA marked passed.');
@@ -306,22 +339,43 @@ export default function TestBuilds() {
                         <ArrowLeft className="h-3.5 w-3.5" /> Testing
                     </Link>
                     <h1 className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-ink-bright">
-                        <TestTube className="h-5 w-5 text-accent" /> Test Builds
+                        <TestTube className="h-5 w-5 text-accent-text" /> Test Builds
                     </h1>
                     <p className="mt-1 text-xs text-muted">QA release history, credentials, and module results.</p>
                 </div>
                 {!build ? (
                     <Button variant="secondary" size="sm" onClick={loadList} loading={loading}>Refresh</Button>
                 ) : (
-                    <Button variant="secondary" size="sm" onClick={backToList}>Back to build list</Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {!testerMode && (
+                            <Button variant="danger" size="sm" onClick={deleteBuild} loading={deletingBuild}>
+                                <Trash2 className="h-3.5 w-3.5" /> Delete build
+                            </Button>
+                        )}
+                        <Button variant="secondary" size="sm" onClick={backToList}>Back to build list</Button>
+                    </div>
                 )}
             </div>
 
-            {error && <Alert tone="error">{error}</Alert>}
+            {error && (
+                <Alert tone="error">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{error}</span>
+                        <div className="flex items-center gap-2">
+                            {buildParam && (
+                                <Button size="sm" variant="secondary" onClick={() => loadBuild(buildParam)}>Retry</Button>
+                            )}
+                            {buildParam && !build && (
+                                <Button size="sm" variant="ghost" onClick={backToList}>Back to builds</Button>
+                            )}
+                        </div>
+                    </div>
+                </Alert>
+            )}
 
             {loading && (
                 <div className="flex justify-center py-12">
-                    <Spinner label="Loading test builds" className="h-5 w-5 text-accent" />
+                    <Spinner label="Loading test builds" className="h-5 w-5 text-accent-text" />
                 </div>
             )}
 
@@ -361,7 +415,7 @@ export default function TestBuilds() {
                                         </div>
                                         <Link
                                             to="/projects/testing-handoffs"
-                                            className="rounded-full border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-accent transition-colors hover:border-line-strong"
+                                            className="rounded-full border border-line bg-panel px-3 py-1.5 text-xs font-semibold text-accent-text transition-colors hover:border-line-strong"
                                         >
                                             Prepare QA build
                                         </Link>
@@ -454,7 +508,7 @@ export default function TestBuilds() {
                                                 href={link.url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-subtle/60 px-3 py-2 text-xs font-semibold text-accent hover:border-line-strong"
+                                                className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-subtle/60 px-3 py-2 text-xs font-semibold text-accent-text hover:border-line-strong"
                                             >
                                                 {link.name}
                                                 <ExternalLink className="h-3 w-3" />
@@ -476,14 +530,14 @@ export default function TestBuilds() {
                                                             {entry.label}{entry.role ? ` · ${entry.role}` : ''}
                                                         </p>
                                                         {entry.login_url && (
-                                                            <a href={entry.login_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-accent hover:underline">
+                                                            <a href={entry.login_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-accent-text hover:underline">
                                                                 Open login <ExternalLink className="h-3 w-3" />
                                                             </a>
                                                         )}
                                                         <p className="mt-1.5 flex flex-wrap items-center gap-2 text-ink">
                                                             <span className="font-mono">{entry.username || '—'}</span>
                                                             {entry.username && (
-                                                                <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline cursor-pointer" onClick={() => copy(entry.username, 'Username')}>
+                                                                <button type="button" className="inline-flex items-center gap-1 text-accent-text hover:underline cursor-pointer" onClick={() => copy(entry.username, 'Username')}>
                                                                     <Clipboard className="h-3 w-3" /> Copy
                                                                 </button>
                                                             )}
@@ -492,17 +546,17 @@ export default function TestBuilds() {
                                                             <span className="font-mono">{showPasswords ? (entry.password || '—') : '••••••••'}</span>
                                                             {entry.password && (
                                                                 <>
-                                                                    <button type="button" className="text-accent hover:underline cursor-pointer" onClick={() => setShowPasswords((prev) => !prev)}>
+                                                                    <button type="button" className="text-accent-text hover:underline cursor-pointer" onClick={() => setShowPasswords((prev) => !prev)}>
                                                                         {showPasswords ? 'Hide' : 'Show'}
                                                                     </button>
-                                                                    <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline cursor-pointer" onClick={() => copy(entry.password, 'Password')}>
+                                                                    <button type="button" className="inline-flex items-center gap-1 text-accent-text hover:underline cursor-pointer" onClick={() => copy(entry.password, 'Password')}>
                                                                         <Clipboard className="h-3 w-3" /> Copy
                                                                     </button>
                                                                 </>
                                                             )}
                                                             <button
                                                                 type="button"
-                                                                className="text-accent hover:underline cursor-pointer"
+                                                                className="text-accent-text hover:underline cursor-pointer"
                                                                 onClick={() => copy(`Login: ${entry.login_url || ''}\nUsername: ${entry.username || ''}\nPassword: ${entry.password || ''}`, 'Login details')}
                                                             >
                                                                 Copy login details
@@ -536,15 +590,15 @@ export default function TestBuilds() {
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <select
                                                         value={module.status}
-                                                        disabled={!canEditBuild || isSavingThis}
+                                                        disabled={!canEditBuild || isBuildLocked || isSavingThis}
                                                         onChange={(event) => updateModule(module.module, event.target.value, currentNotes)}
-                                                        className="rounded-xl border border-line bg-panel px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:border-line-strong"
+                                                        className="rounded-xl border border-line bg-panel px-2.5 py-1.5 text-xs text-ink focus:outline-none focus:border-line-strong disabled:opacity-60"
                                                     >
                                                         {STATES.map((state) => (
                                                             <option value={state} key={state}>{formatLabel(state)}</option>
                                                         ))}
                                                     </select>
-                                                    {module.status === 'failed' && (
+                                                    {module.status === 'failed' && !isBuildLocked && (
                                                         <Button
                                                             type="button"
                                                             variant="secondary"
@@ -558,17 +612,17 @@ export default function TestBuilds() {
                                                 </div>
                                             </div>
                                             <textarea
-                                                disabled={!canEditBuild || isSavingThis}
+                                                disabled={!canEditBuild || isBuildLocked || isSavingThis}
                                                 value={currentNotes}
                                                 onChange={(event) => setModuleNotes((prev) => ({ ...prev, [module.module]: event.target.value }))}
                                                 onBlur={() => {
-                                                    if (currentNotes !== (module.notes || '')) {
+                                                    if (!isBuildLocked && !isSavingThis && currentNotes !== (module.notes || '')) {
                                                         updateModule(module.module, module.status, currentNotes);
                                                     }
                                                 }}
                                                 placeholder="Tester notes"
                                                 rows={2}
-                                                className="w-full rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink placeholder:text-muted-dim focus:outline-none focus:border-line-strong"
+                                                className="w-full rounded-xl border border-line bg-panel px-3 py-2 text-xs text-ink placeholder:text-muted-dim focus:outline-none focus:border-line-strong disabled:opacity-60"
                                             />
                                         </div>
                                     );
@@ -597,7 +651,11 @@ export default function TestBuilds() {
                             <ul className="space-y-2">
                                 {build.issues.map((item) => (
                                     <li key={item.id} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-subtle/40 px-3 py-2.5 text-xs">
-                                        <Link to="/testing" className="font-medium text-ink-bright hover:text-accent hover:underline">
+                                        <Link
+                                            to={`/testing?bug=${encodeURIComponent(item.id)}&project=${encodeURIComponent(build.project_id)}`}
+                                            className="min-w-0 truncate font-medium text-ink-bright hover:text-accent-text hover:underline"
+                                        >
+                                            {item.bug_id ? <span className="mr-1.5 font-mono text-[11px] font-bold text-accent-text">{item.bug_id}</span> : null}
                                             {item.title}
                                         </Link>
                                         <div className="flex shrink-0 items-center gap-2">
@@ -618,7 +676,7 @@ export default function TestBuilds() {
                                 {build.activity.map((item) => (
                                     <li key={item.id} className="text-xs text-muted">
                                         <span className="font-medium text-ink">{item.user || 'System'}</span> · {formatLabel(item.event)}
-                                        {item.subject ? ` · ${item.subject}` : ''} · {new Date(item.created_at).toLocaleString()}
+                                        {item.subject ? ` · ${item.subject}` : ''} · {item.created_at ? new Date(item.created_at).toLocaleString() : '—'}
                                     </li>
                                 ))}
                             </ul>
@@ -650,8 +708,18 @@ export default function TestBuilds() {
                 </div>
             )}
 
-            <Modal isOpen={Boolean(issueModule)} onClose={closeIssueModal} title={issueModule ? `Report issue · ${issueModule}` : 'Report issue'}>
-                <form onSubmit={reportIssue} className="space-y-4">
+            <Modal
+                isOpen={Boolean(issueModule)}
+                onClose={closeIssueModal}
+                title={issueModule ? `Report issue · ${issueModule}` : 'Report issue'}
+                footer={
+                    <>
+                        <Button type="button" variant="secondary" disabled={submittingIssue} onClick={closeIssueModal}>Cancel</Button>
+                        <Button type="submit" form="build-issue-form" loading={submittingIssue}>Submit issue</Button>
+                    </>
+                }
+            >
+                <form id="build-issue-form" onSubmit={reportIssue} className="space-y-4">
                     <Field
                         id="build-issue-title"
                         label="Title"
@@ -697,10 +765,6 @@ export default function TestBuilds() {
                         {issueErrors.screenshot?.[0] && (
                             <p className="mt-1 text-xs font-medium text-danger">{issueErrors.screenshot[0]}</p>
                         )}
-                    </div>
-                    <div className="flex justify-end gap-2 border-t border-line pt-3">
-                        <Button type="button" variant="secondary" disabled={submittingIssue} onClick={closeIssueModal}>Cancel</Button>
-                        <Button type="submit" loading={submittingIssue}>Submit issue</Button>
                     </div>
                 </form>
             </Modal>

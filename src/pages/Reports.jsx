@@ -303,7 +303,7 @@ export default function Reports() {
                         onClick={() => setShowGenerateModal(true)}
                         className="text-xs"
                     >
-                        <Sparkles className="h-3.5 w-3.5 mr-1 text-accent" /> Generate
+                        <Sparkles className="h-3.5 w-3.5 mr-1 text-accent-text" /> Generate
                     </Button>
 
                     {/* Manual Add Action */}
@@ -439,7 +439,7 @@ export default function Reports() {
                                     ) : (
                                         <div className="flex items-center gap-2 justify-center">
                                             <Button size="sm" variant="secondary" onClick={() => setShowGenerateModal(true)}>
-                                                <Sparkles className="h-3.5 w-3.5 mr-1 text-accent" /> Auto Generate
+                                                <Sparkles className="h-3.5 w-3.5 mr-1 text-accent-text" /> Auto Generate
                                             </Button>
                                             <Button size="sm" variant="primary" onClick={handleOpenCreate}>
                                                 <Plus className="h-3.5 w-3.5 mr-1" /> Add Report

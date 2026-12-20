@@ -267,7 +267,7 @@ export default function GoogleSheets() {
     if (loading) {
         return (
             <div className="flex justify-center py-24">
-                <Spinner label="Loading Google Sheets" className="h-6 w-6 text-accent" />
+                <Spinner label="Loading Google Sheets" className="h-6 w-6 text-accent-text" />
             </div>
         );
     }
@@ -279,7 +279,7 @@ export default function GoogleSheets() {
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line/60 pb-3">
                 <div>
                     <div className="flex items-center gap-2">
-                        <FileSpreadsheet className="h-5 w-5 text-accent" />
+                        <FileSpreadsheet className="h-5 w-5 text-accent-text" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">Google Sheets Integration</h1>
                         {google.connected ? <Badge tone="success">Google connected</Badge> : <Badge tone="neutral">Not connected</Badge>}
                     </div>
@@ -457,7 +457,7 @@ export default function GoogleSheets() {
                                         <p className="mt-1 text-[11px] text-muted">
                                             {connection.project?.name || 'Unknown project'} · <span className="font-mono">{connection.spreadsheet_id}</span>
                                         </p>
-                                        <a href={connection.spreadsheet_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
+                                        <a href={connection.spreadsheet_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-[11px] text-accent-text hover:underline">
                                             Open spreadsheet <ExternalLink className="h-3 w-3" />
                                         </a>
                                     </div>
@@ -538,7 +538,7 @@ export default function GoogleSheets() {
             >
                 <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto pr-1">
                     {loadingConflicts ? (
-                        <div className="flex justify-center py-8"><Spinner label="Loading conflicts" className="h-5 w-5 text-accent" /></div>
+                        <div className="flex justify-center py-8"><Spinner label="Loading conflicts" className="h-5 w-5 text-accent-text" /></div>
                     ) : conflicts.length === 0 ? (
                         <p className="py-6 text-center text-xs text-muted">No conflicts recorded.</p>
                     ) : (
@@ -546,7 +546,7 @@ export default function GoogleSheets() {
                             <div key={conflict.id} className="rounded-2xl border border-line bg-surface-subtle/60 p-4 text-xs">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div>
-                                        <span className="font-mono font-bold text-accent">{conflict.bug_reference || conflict.row_key}</span>
+                                        <span className="font-mono font-bold text-accent-text">{conflict.bug_reference || conflict.row_key}</span>
                                         <Badge tone={conflict.status === 'resolved' ? 'success' : 'warning'}>{conflict.status}</Badge>
                                     </div>
                                     <span className="text-[11px] text-muted">{formatDate(conflict.created_at)}</span>

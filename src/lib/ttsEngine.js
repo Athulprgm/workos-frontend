@@ -145,6 +145,8 @@ class NaturalTtsEngine {
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
             if (AudioContextClass) {
                 this.audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+                this._dspInput = null;
+                this._gainNode = null;
                 if (this._outputDeviceId && typeof this.audioCtx.setSinkId === 'function') {
                     this.audioCtx.setSinkId(this._outputDeviceId).catch(() => {});
                 }
@@ -157,6 +159,10 @@ class NaturalTtsEngine {
     }
 
     _buildDspChain(audioCtx) {
+        if (this._dspInput && this._dspCtx === audioCtx) {
+            return this._dspInput;
+        }
+
         // 1. High-Pass (85Hz): Cuts small-speaker rumble & DC thump
         const highPass = audioCtx.createBiquadFilter();
         highPass.type = 'highpass';
@@ -220,6 +226,8 @@ class NaturalTtsEngine {
         gainNode.connect(limiter);
         limiter.connect(audioCtx.destination);
 
+        this._dspCtx = audioCtx;
+        this._dspInput = highPass;
         return highPass;
     }
 

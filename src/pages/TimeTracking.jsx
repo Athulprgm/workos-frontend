@@ -148,7 +148,7 @@ export default function TimeTracking() {
             <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-line/60">
                 <div>
                     <div className="flex items-center gap-2">
-                        <Clock className="h-5 w-5 text-accent" />
+                        <Clock className="h-5 w-5 text-accent-text" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">Time Tracking</h1>
                     </div>
                     <p className="mt-1 text-xs text-muted">
@@ -173,7 +173,7 @@ export default function TimeTracking() {
                     <div>
                         <div className="flex items-center justify-between pb-3 border-b border-line/60">
                             <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                                <Timer className="h-4 w-4 text-accent" /> Focus Timer
+                                <Timer className="h-4 w-4 text-accent-text" /> Focus Timer
                             </span>
                             {timerRunning && (
                                 <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-teal-400 bg-teal-400/10 px-2 py-0.5 rounded animate-pulse">
@@ -278,7 +278,7 @@ export default function TimeTracking() {
                                         onClick={() => setQuickMinutes(m)}
                                         className={`rounded border px-2 py-0.5 text-[10px] font-mono transition-colors cursor-pointer ${
                                             quickMinutes === m
-                                                ? 'border-accent bg-accent/15 text-accent font-bold'
+                                                ? 'border-accent bg-accent/15 text-accent-text font-bold'
                                                 : 'border-line bg-surface text-muted hover:text-ink'
                                         }`}
                                     >
@@ -332,7 +332,7 @@ export default function TimeTracking() {
                                             <TableRow key={log.id}>
                                                 <TableCell className="font-semibold text-ink-bright">
                                                     <div className="flex items-center gap-2.5">
-                                                        <Clock className="h-4 w-4 text-accent shrink-0" />
+                                                        <Clock className="h-4 w-4 text-accent-text shrink-0" />
                                                         <span>{log.work_description}</span>
                                                     </div>
                                                 </TableCell>

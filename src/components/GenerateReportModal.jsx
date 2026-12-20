@@ -57,7 +57,7 @@ export default function GenerateReportModal({
                 {/* Header */}
                 <div className="flex items-center justify-between pb-4 border-b border-line">
                     <div className="flex items-center gap-2">
-                        <div className="h-8 w-8 rounded-lg bg-accent/10 text-accent flex items-center justify-center">
+                        <div className="h-8 w-8 rounded-lg bg-accent/10 text-accent-text flex items-center justify-center">
                             <Sparkles className="h-4 w-4" />
                         </div>
                         <div>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, ChevronUp, ChevronDown, Check } from 'lucide-react';
 
@@ -328,8 +328,14 @@ function unlockBackgroundScroll() {
 }
 
 export function Modal({ isOpen, onClose, title, size = 'md', footer = null, children }) {
+    const titleId = useId();
+    const dialogRef = useRef(null);
+    const previousFocusRef = useRef(null);
+
     useEffect(() => {
         if (!isOpen) return;
+
+        previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
         const token = Symbol('modal');
         if (modalStack.length === 0) {
@@ -337,14 +343,46 @@ export function Modal({ isOpen, onClose, title, size = 'md', footer = null, chil
         }
         modalStack.push(token);
 
+        const focusTimer = window.requestAnimationFrame(() => {
+            const container = dialogRef.current;
+            if (!container) return;
+            const focusable = container.querySelector(
+                'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            );
+            (focusable || container).focus();
+        });
+
         function handleKeyDown(event) {
-            if (event.key === 'Escape' && modalStack[modalStack.length - 1] === token) {
+            if (modalStack[modalStack.length - 1] !== token) return;
+            if (event.key === 'Escape') {
                 onClose?.();
+                return;
+            }
+            if (event.key === 'Tab' && dialogRef.current) {
+                const nodes = Array.from(
+                    dialogRef.current.querySelectorAll(
+                        'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                    ),
+                ).filter((el) => el.offsetParent !== null);
+                if (!nodes.length) {
+                    event.preventDefault();
+                    return;
+                }
+                const first = nodes[0];
+                const last = nodes[nodes.length - 1];
+                if (event.shiftKey && (document.activeElement === first || !dialogRef.current.contains(document.activeElement))) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current.contains(document.activeElement))) {
+                    event.preventDefault();
+                    first.focus();
+                }
             }
         }
         window.addEventListener('keydown', handleKeyDown);
 
         return () => {
+            window.cancelAnimationFrame(focusTimer);
             window.removeEventListener('keydown', handleKeyDown);
             const idx = modalStack.indexOf(token);
             if (idx !== -1) {
@@ -352,6 +390,9 @@ export function Modal({ isOpen, onClose, title, size = 'md', footer = null, chil
             }
             if (modalStack.length === 0) {
                 unlockBackgroundScroll();
+            }
+            if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+                previousFocusRef.current.focus();
             }
         };
     }, [isOpen, onClose]);
@@ -368,12 +409,15 @@ export function Modal({ isOpen, onClose, title, size = 'md', footer = null, chil
         >
             <div className="fixed inset-0 bg-black/65 backdrop-blur-md touch-none overscroll-none" onClick={onClose} aria-hidden="true" />
             <div
+                ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
-                className={`relative z-10 flex w-full ${MODAL_SIZES[size] || MODAL_SIZES.md} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex-col overflow-hidden island-card p-0 animate-fade-in shadow-2xl`}
+                aria-labelledby={titleId}
+                tabIndex={-1}
+                className={`relative z-10 flex w-full ${MODAL_SIZES[size] || MODAL_SIZES.md} max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex-col overflow-hidden island-card p-0 animate-fade-in shadow-2xl focus:outline-none`}
             >
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line/60 px-5 pt-5 pb-3.5 sm:px-6 sm:pt-6">
-                    <h3 className="min-w-0 break-words text-base sm:text-lg font-extrabold tracking-tight text-ink-bright">{title}</h3>
+                    <h3 id={titleId} className="min-w-0 break-words text-base sm:text-lg font-extrabold tracking-tight text-ink-bright">{title}</h3>
                     <button
                         type="button"
                         onClick={onClose}

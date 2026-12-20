@@ -399,7 +399,7 @@ export default function Overview() {
                 <div className="mb-4 flex items-center justify-between gap-3">
                     <div>
                         <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-ink-bright">
-                            <Bug className="h-4 w-4 text-accent" /> Bug watch
+                            <Bug className="h-4 w-4 text-accent-text" /> Bug watch
                         </h2>
                         <p className="mt-0.5 text-xs text-muted">Live defect counts from the Testing module.</p>
                     </div>
@@ -412,7 +412,7 @@ export default function Overview() {
                     {[
                         { label: 'Open', value: data.bugs?.open ?? 0, tone: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
                         { label: 'Critical', value: data.bugs?.critical ?? 0, tone: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
-                        { label: 'Retesting', value: data.bugs?.retesting ?? 0, tone: 'bg-[#d8f95a]/40 text-[#111317] dark:text-accent' },
+                        { label: 'Retesting', value: data.bugs?.retesting ?? 0, tone: 'bg-[#d8f95a]/40 text-[#111317] dark:text-accent-text' },
                     ].map((item) => (
                         <div key={item.label} className="rounded-2xl bg-surface-subtle/60 p-4">
                             <p className="text-[11px] font-semibold text-muted">{item.label}</p>
@@ -433,7 +433,7 @@ export default function Overview() {
                 <div className="mb-4 flex items-center justify-between gap-3">
                     <div>
                         <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-ink-bright">
-                            <GitBranch className="h-4 w-4 text-accent" /> GitHub activity
+                            <GitBranch className="h-4 w-4 text-accent-text" /> GitHub activity
                         </h2>
                         <p className="mt-0.5 text-xs text-muted">
                             {data.github?.connected

@@ -261,7 +261,7 @@ export default function PublicReportDirectory({
                                 <button
                                     type="button"
                                     onClick={() => onCompanyChange('all')}
-                                    className="text-[11px] font-semibold text-accent hover:underline cursor-pointer"
+                                    className="text-[11px] font-semibold text-accent-text hover:underline cursor-pointer"
                                 >
                                     Show all
                                 </button>
@@ -500,7 +500,7 @@ export default function PublicReportDirectory({
 
                                     {/* Title & Company/Date */}
                                     <div className="space-y-1">
-                                        <h3 className="text-[15px] sm:text-base font-extrabold tracking-tight text-ink-bright group-hover:text-accent transition-colors line-clamp-2 leading-snug break-words">
+                                        <h3 className="text-[15px] sm:text-base font-extrabold tracking-tight text-ink-bright group-hover:text-accent-text transition-colors line-clamp-2 leading-snug break-words">
                                             {reportTitle}
                                         </h3>
                                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted font-medium">
@@ -661,7 +661,7 @@ export default function PublicReportDirectory({
                                                         <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold uppercase bg-surface-subtle border border-line text-muted">
                                                             {reportType}
                                                         </span>
-                                                        <span className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors line-clamp-1">
+                                                        <span className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors line-clamp-1">
                                                             {reportTitle}
                                                         </span>
                                                     </div>

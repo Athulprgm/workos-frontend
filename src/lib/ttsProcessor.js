@@ -118,7 +118,7 @@ const MALAYALAM_PHONETIC_PHRASES = [
     { pattern: /ചെയ്തു തരേണ്ടത്/g, replace: 'Cheythu tharendathu' },
     { pattern: /ചെയ്യേണ്ടത്/g, replace: 'Cheyyendathu' },
     { pattern: /സെറ്റാക്കി തരാം/g, replace: 'Set aakki tharaam' },
-    { pattern: /ട്ടോ/g, replace: '' },
+    { pattern: /ട്ടോ/g, replace: 'tto' },
     { pattern: /കേട്ടോ/g, replace: 'ketto' },
 ];
 

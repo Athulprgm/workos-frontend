@@ -26,7 +26,7 @@ import { api } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
 import { formatDate, humanise } from '../lib/format';
 
-const STATUSES = ['planning', 'in_progress', 'on_hold', 'completed', 'cancelled'];
+const STATUSES = ['planning', 'in_progress', 'on_hold', 'completed', 'ready_for_delivery', 'cancelled'];
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 
 const STATUS_TONE = {
@@ -34,6 +34,7 @@ const STATUS_TONE = {
     in_progress: 'accent',
     on_hold: 'neutral',
     completed: 'neutral',
+    ready_for_delivery: 'soft',
     cancelled: 'neutral',
     active: 'accent',
     paused: 'soft',
@@ -295,7 +296,7 @@ export default function Projects() {
             <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-line/60">
                 <div>
                     <div className="flex items-center gap-2">
-                        <FolderKanban className="h-5 w-5 text-accent" />
+                        <FolderKanban className="h-5 w-5 text-accent-text" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">
                             {handoffsPage ? 'Testing handoffs' : 'Projects Portfolio'}
                         </h1>
@@ -405,7 +406,7 @@ export default function Projects() {
             {/* Projects List / Grid */}
             {loading ? (
                 <div className="flex justify-center py-20">
-                    <Spinner label="Loading projects" className="h-6 w-6 text-accent" />
+                    <Spinner label="Loading projects" className="h-6 w-6 text-accent-text" />
                 </div>
             ) : viewMode === 'handoffs' ? (
                 <Card title="Completed projects" description="Send a completed build to its assigned testers.">
@@ -446,7 +447,7 @@ export default function Projects() {
                                         </Badge>
                                     </div>
 
-                                    <h2 className="mt-3 text-base font-bold text-ink-bright group-hover:text-accent transition-colors">
+                                    <h2 className="mt-3 text-base font-bold text-ink-bright group-hover:text-accent-text transition-colors">
                                         {p.name}
                                     </h2>
 
@@ -471,7 +472,7 @@ export default function Projects() {
                                     <div className="mt-4 border-t border-line/60 pt-3">
                                         <div className="flex items-center justify-between text-[11px] font-mono mb-1.5">
                                             <span className="text-muted">Progress ({p.completed_tasks_count || 0}/{p.tasks_count || 0} tasks)</span>
-                                            <span className="font-bold text-accent">{progress}%</span>
+                                            <span className="font-bold text-accent-text">{progress}%</span>
                                         </div>
                                         <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden border border-line">
                                             <div
@@ -491,7 +492,7 @@ export default function Projects() {
                                 </div>
 
                                 <div className="mt-5 flex items-center justify-between gap-2 border-t border-line/60 pt-3">
-                                    <Link to={`/tasks?project_id=${p.id}`} className="text-xs font-mono font-bold text-accent hover:underline flex items-center gap-1">
+                                    <Link to={`/tasks?project_id=${p.id}`} className="text-xs font-mono font-bold text-accent-text hover:underline flex items-center gap-1">
                                         View Tasks ({p.tasks_count || 0}) <ExternalLink className="h-3 w-3" />
                                     </Link>
 
@@ -570,7 +571,7 @@ export default function Projects() {
                                     </td>
                                     <td className="px-4 py-3 text-right">
                                         <div className="flex items-center justify-end gap-1">
-                                            <Link to={`/tasks?project_id=${p.id}`} className="p-1 text-muted hover:text-accent">
+                                            <Link to={`/tasks?project_id=${p.id}`} className="p-1 text-muted hover:text-accent-text">
                                                 <ExternalLink className="h-3.5 w-3.5" />
                                             </Link>
                                             <button onClick={() => openEdit(p)} className="p-1 text-muted hover:text-ink cursor-pointer">
@@ -719,7 +720,7 @@ export default function Projects() {
                                 <div className="space-y-3">
                                     <div className="flex items-center justify-between gap-3"><div className="min-w-0"><h4 className="text-xs font-semibold text-ink-bright">Modules and credentials</h4><p className="mt-1 text-[11px] text-muted">Keep each module’s test accounts together. You can add more than one account per module.</p></div><Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap" disabled={form.testing_modules.length >= 100} onClick={addModule}>+ Add module</Button></div>
                                     {!form.testing_modules.length && <p className="rounded-lg border border-dashed border-line p-4 text-xs text-muted">No modules added yet. Add a module to enter its testing credentials.</p>}
-                                    {form.testing_modules.map((module, moduleIndex) => <section key={`${module}-${moduleIndex}`} className="space-y-3 rounded-xl border border-line bg-panel/50 p-4">
+                                    {form.testing_modules.map((module, moduleIndex) => <section key={moduleIndex} className="space-y-3 rounded-xl border border-line bg-panel/50 p-4">
                                         <div className="flex items-end gap-2"><Field label={`Module ${moduleIndex + 1}`}><input value={module} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, testing_modules: current.testing_modules.map((item, index) => index === moduleIndex ? name : item), accounts: current.accounts.map((account) => account.module === module ? { ...account, module: name } : account) })); }} placeholder="e.g. Admin dashboard" className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink" /></Field><Button type="button" variant="ghost" onClick={() => setForm((current) => ({ ...current, testing_modules: current.testing_modules.filter((_, index) => index !== moduleIndex), accounts: current.accounts.map((account) => account.module === module ? { ...account, module: '' } : account) }))}>Remove module</Button></div>
                                         {form.accounts.filter((account) => account.module === module).map((account, accountIndex) => <fieldset key={account.key} className="space-y-3 rounded-lg border border-line/70 bg-surface/50 p-3"><legend className="px-1 text-[11px] font-semibold text-muted">{module || `Module ${moduleIndex + 1}`} credential {accountIndex + 1}</legend><div className="grid gap-3 sm:grid-cols-2">{Object.entries({ label: 'Credential label', role: 'Role', login_url: 'Login URL', username: 'Username, email or phone', password: 'Password', notes: 'Credential notes' }).map(([name, label]) => <Field key={name} id={account.key + name} label={label} required={name === 'label'} type={name === 'password' ? 'password' : name === 'login_url' ? 'url' : 'text'} value={account[name] ?? ''} onChange={(event) => setForm((current) => ({ ...current, accounts: current.accounts.map((item) => item.key === account.key ? { ...item, [name]: event.target.value } : item) }))} />)}</div><Button type="button" variant="ghost" onClick={() => setForm((current) => ({ ...current, accounts: current.accounts.filter((item) => item.key !== account.key) }))}>Remove credential</Button></fieldset>)}
                                         <Button type="button" variant="secondary" disabled={form.accounts.length >= 50} onClick={() => addModuleCredential(module)}>+ Add credentials for {module || `Module ${moduleIndex + 1}`}</Button>

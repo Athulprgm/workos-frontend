@@ -305,7 +305,7 @@ export default function ReportFormModal({
                                             setProjectName(projects[0].name);
                                         }
                                     }}
-                                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-accent hover:underline cursor-pointer"
+                                    className="inline-flex items-center gap-1 text-[10.5px] font-medium text-accent-text hover:underline cursor-pointer"
                                 >
                                     {projectInputMode === 'select' ? (
                                         <>

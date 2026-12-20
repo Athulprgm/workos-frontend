@@ -25,6 +25,7 @@
     --muted-dim: #8e95a2;
 
     --accent: #d8f95a;
+    --accent-text: #3f5f00;
     --accent-hover: #c9eb47;
     --accent-soft: #eafc93;
     --accent-purple: #7c5cfc;
@@ -57,6 +58,7 @@
     --muted-dim: #565c6e;
 
     --accent: #d8f95a;
+    --accent-text: #d8f95a;
     --accent-hover: #c9eb47;
     --accent-soft: #eafc93;
     --accent-purple: #9d85fc;
@@ -92,6 +94,7 @@
     --color-muted-dim: var(--muted-dim);
 
     --color-accent: var(--accent);
+    --color-accent-text: var(--accent-text);
     --color-accent-hover: var(--accent-hover);
     --color-accent-soft: var(--accent-soft);
     --color-accent-purple: var(--accent-purple);

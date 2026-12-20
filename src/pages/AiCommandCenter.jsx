@@ -1067,7 +1067,7 @@ export default function AiCommandCenter() {
                         title="Refresh live workspace telemetry"
                         aria-label="Refresh live workspace telemetry"
                     >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDashboard ? 'animate-spin text-accent' : ''}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDashboard ? 'animate-spin text-accent-text' : ''}`} />
                     </button>
 
                     {/* Workspace Indicator */}
@@ -1941,7 +1941,7 @@ export default function AiCommandCenter() {
                         <Sun className="w-4 h-4" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors">Wake-Up Call</p>
+                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors">Wake-Up Call</p>
                         <p className="text-[10px] text-muted">Daily audio briefing</p>
                     </div>
                 </button>
@@ -1955,7 +1955,7 @@ export default function AiCommandCenter() {
                         <CheckSquare className="w-4 h-4" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors">Audit Tasks</p>
+                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors">Audit Tasks</p>
                         <p className="text-[10px] text-muted">Check urgent deliverables</p>
                     </div>
                 </button>
@@ -1969,7 +1969,7 @@ export default function AiCommandCenter() {
                         <BarChart3 className="w-4 h-4" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors">Sprint Health</p>
+                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors">Sprint Health</p>
                         <p className="text-[10px] text-muted">Roadmap velocity</p>
                     </div>
                 </button>
@@ -1983,7 +1983,7 @@ export default function AiCommandCenter() {
                         <Clock className="w-4 h-4" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors">Log 30m</p>
+                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors">Log 30m</p>
                         <p className="text-[10px] text-muted">Record focus time</p>
                     </div>
                 </button>
@@ -1997,7 +1997,7 @@ export default function AiCommandCenter() {
                         <Bug className="w-4 h-4" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors">Bug Inspect</p>
+                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors">Bug Inspect</p>
                         <p className="text-[10px] text-muted">Defect status</p>
                     </div>
                 </button>
@@ -2011,7 +2011,7 @@ export default function AiCommandCenter() {
                         <Terminal className="w-4 h-4" />
                     </div>
                     <div>
-                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent transition-colors">Daily Report</p>
+                        <p className="text-xs font-bold text-ink-bright group-hover:text-accent-text transition-colors">Daily Report</p>
                         <p className="text-[10px] text-muted">Executive summary</p>
                     </div>
                 </button>

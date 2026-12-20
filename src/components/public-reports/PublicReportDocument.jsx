@@ -496,7 +496,7 @@ export default function PublicReportDocument({
 
                                     {report.gm?.name && (
                                         <span className="inline-flex items-center gap-1.5 font-medium">
-                                            <Sparkles className="h-3.5 w-3.5 text-accent shrink-0" />
+                                            <Sparkles className="h-3.5 w-3.5 text-accent-text shrink-0" />
                                             <span>
                                                 Shared with <strong className="text-ink-bright font-semibold">{report.gm.name}</strong>
                                             </span>
@@ -591,7 +591,7 @@ export default function PublicReportDocument({
                     {metrics.projects.length > 0 && (
                         <section className="rounded-2xl border border-line bg-panel px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shadow-2xs print:shadow-none">
                             <div className="flex items-center gap-2 text-xs font-bold text-ink-bright shrink-0">
-                                <FolderKanban className="h-4 w-4 text-accent" />
+                                <FolderKanban className="h-4 w-4 text-accent-text" />
                                 <span>Projects Covered</span>
                             </div>
                             <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -949,7 +949,7 @@ export default function PublicReportDocument({
                             className="island-card rounded-[1.5rem] sm:rounded-[2rem] p-4 sm:p-7 space-y-3.5 sm:space-y-4 scroll-mt-28 lg:scroll-mt-20 print:shadow-none print:border-neutral-300 print:rounded-xl"
                         >
                             <h2 className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-ink-bright">
-                                <ListTodo className="h-4 w-4 text-accent shrink-0" />
+                                <ListTodo className="h-4 w-4 text-accent-text shrink-0" />
                                 <span>Next Steps &amp; Upcoming Milestones</span>
                             </h2>
 

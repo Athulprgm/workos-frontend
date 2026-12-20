@@ -54,7 +54,7 @@ export default function CalendarView() {
             <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-line/60">
                 <div>
                     <div className="flex items-center gap-2">
-                        <CalendarIcon className="h-5 w-5 text-accent" />
+                        <CalendarIcon className="h-5 w-5 text-accent-text" />
                         <h1 className="text-xl font-bold tracking-tight text-ink-bright">Sprint & Task Calendar</h1>
                     </div>
                     <p className="mt-1 text-xs text-muted">
@@ -65,7 +65,7 @@ export default function CalendarView() {
 
             {loading ? (
                 <div className="flex justify-center py-20">
-                    <Spinner label="Loading schedule" className="h-6 w-6 text-accent" />
+                    <Spinner label="Loading schedule" className="h-6 w-6 text-accent-text" />
                 </div>
             ) : sortedDates.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-line p-12 text-center text-xs font-mono text-muted">
@@ -80,7 +80,7 @@ export default function CalendarView() {
                             <div key={dateStr} className="rounded-xl border border-line bg-panel p-4">
                                 <div className="flex items-center justify-between pb-2 mb-3 border-b border-line/40">
                                     <div className="flex items-center gap-2">
-                                        <CalendarIcon className="h-4 w-4 text-accent" />
+                                        <CalendarIcon className="h-4 w-4 text-accent-text" />
                                         <h3 className="text-xs font-mono font-bold text-ink-bright">
                                             {dateStr === 'Unscheduled' ? 'No Due Date Assigned' : new Date(dateStr).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
                                         </h3>

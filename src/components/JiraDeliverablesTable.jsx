@@ -509,7 +509,7 @@ export default function JiraDeliverablesTable({
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:bg-panel text-ink cursor-pointer transition-colors"
                                 title="Copy as Markdown Table"
                             >
-                                <Copy className="h-3 w-3 text-accent" />
+                                <Copy className="h-3 w-3 text-accent-text" />
                                 <span className="hidden md:inline">Markdown</span>
                             </button>
                             <button
