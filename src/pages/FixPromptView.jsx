@@ -3,12 +3,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     ArrowLeft,
     Bug,
+    Calendar,
     Check,
     Copy,
     Download,
     RefreshCw,
     Sparkles,
     TestTube,
+    X,
 } from 'lucide-react';
 import {
     Alert,
@@ -16,6 +18,7 @@ import {
     Button,
     Card,
     EmptyState,
+    Field,
     Select,
     Spinner,
     Textarea,
@@ -65,6 +68,22 @@ async function copyText(value) {
     }
 }
 
+function getLocalTodayIso() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function getBrowserTimezone() {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch {
+        return 'UTC';
+    }
+}
+
 export default function FixPromptView() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -78,9 +97,14 @@ export default function FixPromptView() {
 
     const [projectId, setProjectId] = useState(() => searchParams.get('project') || '');
     const [buildId, setBuildId] = useState(() => searchParams.get('build') || '');
+    const [bugDate, setBugDate] = useState(() => {
+        const param = searchParams.get('date') || '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : '';
+    });
     const [tone, setTone] = useState('principal');
     const [includeClosed, setIncludeClosed] = useState(false);
     const [includePassedModules, setIncludePassedModules] = useState(false);
+    const [includeDateModules, setIncludeDateModules] = useState(false);
     const [useAi, setUseAi] = useState(true);
     const [extraContext, setExtraContext] = useState('');
 
@@ -107,18 +131,24 @@ export default function FixPromptView() {
 
         const nextProject = overrides.projectId !== undefined ? overrides.projectId : projectId;
         const nextBuild = overrides.buildId !== undefined ? overrides.buildId : buildId;
+        const nextDate = overrides.bugDate !== undefined ? overrides.bugDate : bugDate;
+        const validDate = /^\d{4}-\d{2}-\d{2}$/.test(nextDate) ? nextDate : '';
 
         const nextParams = new URLSearchParams();
         if (nextProject) nextParams.set('project', String(nextProject));
         if (nextBuild) nextParams.set('build', String(nextBuild));
+        if (validDate) nextParams.set('date', validDate);
         setSearchParams(nextParams, { replace: true });
 
         try {
             const res = await api.testing.generateFixPrompt({
                 project_id: nextProject ? Number(nextProject) : undefined,
                 test_build_id: nextBuild ? Number(nextBuild) : undefined,
+                bug_date: validDate || undefined,
+                timezone: getBrowserTimezone(),
                 include_closed: includeClosed,
                 include_passed_modules: includePassedModules,
+                include_date_modules: validDate ? includeDateModules : undefined,
                 extra_context: extraContext.trim() || undefined,
                 use_ai: useAi,
                 tone,
@@ -135,7 +165,7 @@ export default function FixPromptView() {
                 setGenerating(false);
             }
         }
-    }, [testerBlocked, projectId, buildId, includeClosed, includePassedModules, extraContext, useAi, tone, setSearchParams]);
+    }, [testerBlocked, projectId, buildId, bugDate, includeClosed, includePassedModules, includeDateModules, extraContext, useAi, tone, setSearchParams]);
 
     useEffect(() => {
         if (testerBlocked) {
@@ -186,11 +216,12 @@ export default function FixPromptView() {
         const buildTag = result?.build?.version
             ? `-${result.build.version.toLowerCase().replace(/[^a-z0-9.]+/g, '-')}`
             : '';
+        const dateTag = result?.bug_date ? `-${result.bug_date}` : '';
         const blob = new Blob([promptDraft], { type: 'text/markdown;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${slug}${buildTag}-fix-prompt.md`;
+        a.download = `${slug}${buildTag}${dateTag}-fix-prompt.md`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -260,8 +291,8 @@ export default function FixPromptView() {
 
             {error && <Alert tone="error">{error}</Alert>}
 
-            <Card title="Report Scope & Controls" description="Choose the project, build, or paste additional tester report text to include.">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Card title="Report Scope & Controls" description="Choose the project, build, testing date, or paste additional tester report text to include.">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <Select
                         id="fix-prompt-project"
                         label="Project"
@@ -291,6 +322,56 @@ export default function FixPromptView() {
                             </option>
                         ))}
                     </Select>
+
+                    <Field
+                        id="fix-prompt-date"
+                        label="Testing date (bugs added)"
+                        hint="Leave blank for all dates. When set, includes only bugs added on this date."
+                    >
+                        <div className="flex items-center gap-1.5">
+                            <input
+                                id="fix-prompt-date"
+                                type="date"
+                                value={bugDate}
+                                onChange={(e) => {
+                                    const nextDate = e.target.value;
+                                    setBugDate(nextDate);
+                                    if (!nextDate || /^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+                                        generate({ bugDate: nextDate });
+                                    }
+                                }}
+                                aria-describedby="fix-prompt-date-hint"
+                                className="min-w-0 flex-1 rounded-2xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink transition-all duration-150 focus:border-line-strong focus:outline-none focus:ring-2 focus:ring-accent/30"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const today = getLocalTodayIso();
+                                    setBugDate(today);
+                                    generate({ bugDate: today });
+                                }}
+                                className="shrink-0 rounded-full border border-line bg-surface-subtle px-2.5 py-2 text-[11px] font-semibold text-ink hover:border-line-strong cursor-pointer transition-colors"
+                                title="Filter bugs added today"
+                            >
+                                Today
+                            </button>
+                            {bugDate && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setBugDate('');
+                                        setIncludeDateModules(false);
+                                        generate({ bugDate: '' });
+                                    }}
+                                    aria-label="Clear testing date"
+                                    title="Clear testing date"
+                                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line bg-surface-subtle text-muted hover:border-line-strong hover:text-ink-bright cursor-pointer transition-colors"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    </Field>
 
                     <Select
                         id="fix-prompt-tone"
@@ -323,15 +404,27 @@ export default function FixPromptView() {
                         />
                         Include closed bugs
                     </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={includePassedModules}
-                            onChange={(e) => setIncludePassedModules(e.target.checked)}
-                            className="h-4 w-4 rounded border-line accent-[#d8f95a]"
-                        />
-                        Include passed modules
-                    </label>
+                    {bugDate ? (
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={includeDateModules}
+                                onChange={(e) => setIncludeDateModules(e.target.checked)}
+                                className="h-4 w-4 rounded border-line accent-[#d8f95a]"
+                            />
+                            Also include build modules tested on this date
+                        </label>
+                    ) : (
+                        <label className="inline-flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={includePassedModules}
+                                onChange={(e) => setIncludePassedModules(e.target.checked)}
+                                className="h-4 w-4 rounded border-line accent-[#d8f95a]"
+                            />
+                            Include passed modules
+                        </label>
+                    )}
                 </div>
 
                 <div className="mt-3">
@@ -354,11 +447,20 @@ export default function FixPromptView() {
 
             {summary && (
                 <div className="flex flex-wrap items-center gap-2">
+                    {result?.bug_date && (
+                        <Badge tone="soft">
+                            <Calendar className="mr-1 h-3 w-3" /> Added on {result.bug_date}
+                        </Badge>
+                    )}
                     <Badge tone="neutral">{summary.bug_count} bug{summary.bug_count === 1 ? '' : 's'}</Badge>
                     {summary.critical_count > 0 && <Badge tone="danger">{summary.critical_count} critical</Badge>}
                     {summary.high_count > 0 && <Badge tone="warning">{summary.high_count} high</Badge>}
-                    <Badge tone={summary.failed_modules > 0 ? 'danger' : 'neutral'}>{summary.failed_modules} failed module{summary.failed_modules === 1 ? '' : 's'}</Badge>
-                    <Badge tone={summary.blocked_modules > 0 ? 'warning' : 'neutral'}>{summary.blocked_modules} blocked module{summary.blocked_modules === 1 ? '' : 's'}</Badge>
+                    {(!result?.bug_date || summary.failed_modules > 0 || result?.include_date_modules) && (
+                        <Badge tone={summary.failed_modules > 0 ? 'danger' : 'neutral'}>{summary.failed_modules} failed module{summary.failed_modules === 1 ? '' : 's'}</Badge>
+                    )}
+                    {(!result?.bug_date || summary.blocked_modules > 0 || result?.include_date_modules) && (
+                        <Badge tone={summary.blocked_modules > 0 ? 'warning' : 'neutral'}>{summary.blocked_modules} blocked module{summary.blocked_modules === 1 ? '' : 's'}</Badge>
+                    )}
                     <span className="ml-auto text-[11px] font-medium text-muted tabular-nums">
                         {wordCount.toLocaleString()} words · {promptDraft.length.toLocaleString()} chars
                     </span>
@@ -401,8 +503,12 @@ export default function FixPromptView() {
                     {issues.length === 0 ? (
                         <EmptyState
                             icon={<Bug className="mx-auto h-5 w-5" />}
-                            title="All clear"
-                            description="No open bugs or failed/blocked modules matched your current filter."
+                            title={result?.bug_date ? `No bugs added on ${result.bug_date}` : 'All clear'}
+                            description={
+                                result?.bug_date
+                                    ? `No matching bugs were added on ${result.bug_date}.${includeClosed ? '' : ' Try enabling "Include closed bugs" or clearing the date.'}`
+                                    : 'No open bugs or failed/blocked modules matched your current filter.'
+                            }
                         />
                     ) : (
                         <ul className="max-h-[580px] space-y-2.5 overflow-y-auto pr-1 scrollbar-thin">
@@ -432,6 +538,11 @@ export default function FixPromptView() {
                                     {(item.project || item.module) && (
                                         <p className="mt-1 text-[11px] text-muted">
                                             {[item.project, item.module].filter(Boolean).join(' · ')}
+                                        </p>
+                                    )}
+                                    {item.created_at && (
+                                        <p className="mt-0.5 text-[10px] text-muted-dim">
+                                            {item.type === 'module' ? 'Tested' : 'Added'} {new Date(item.created_at).toLocaleString()}
                                         </p>
                                     )}
                                     {item.details && (
