@@ -76,9 +76,19 @@ function getLocalTodayIso() {
     return `${year}-${month}-${day}`;
 }
 
+const LEGACY_TIMEZONE_ALIASES = {
+    'Asia/Calcutta': 'Asia/Kolkata',
+    'Asia/Katmandu': 'Asia/Kathmandu',
+    'Asia/Rangoon': 'Asia/Yangon',
+    'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+    'Europe/Kiev': 'Europe/Kyiv',
+    'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+};
+
 function getBrowserTimezone() {
     try {
-        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        return LEGACY_TIMEZONE_ALIASES[tz] || tz;
     } catch {
         return 'UTC';
     }
@@ -145,7 +155,7 @@ export default function FixPromptView() {
                 project_id: nextProject ? Number(nextProject) : undefined,
                 test_build_id: nextBuild ? Number(nextBuild) : undefined,
                 bug_date: validDate || undefined,
-                timezone: getBrowserTimezone(),
+                timezone: validDate ? getBrowserTimezone() : undefined,
                 include_closed: includeClosed,
                 include_passed_modules: includePassedModules,
                 include_date_modules: validDate ? includeDateModules : undefined,
